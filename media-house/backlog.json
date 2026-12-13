@@ -447,7 +447,7 @@
 		{
 			"id": "i024",
 			"slug": "the-engine-s-files-were-missing-from-the-app-then-had-to-be-copied-out-of-it-fir",
-			"title": "The engine's files were missing from the app, then had to be copied out of it first",
+			"title": "Files the AI needs were missing from my kit, then had to be copied out of the app before it would run",
 			"angle": "The first packaging build left the seven CPU variants out of the AAR, then needed every library unpacked to disk, 21.6 MB in all. Loading each by name straight from the APK removed the extraction and the app setting. Also how a prefix on library names avoids a clash with another llama.cpp in the same app.",
 			"format": "breakdown",
 			"audience": "Android engineers shipping native libraries in an SDK",
@@ -665,7 +665,7 @@
 		{
 			"id": "i035",
 			"slug": "the-usual-models-crashed-on-load-so-i-cut-a-second-route-to-the-phone-s-graphics",
-			"title": "The usual models crashed on load, so I cut a second route to the phone's graphics chip",
+			"title": "The usual AI models crashed as they started, so I cut a second way to use the phone's graphics chip",
 			"angle": "Vulkan on the Adreno 830: 6 of 6 loads of the usual compressed models killed the app with no way to catch it, and the one model that did load answered 'edlyedlyedly'. Cause traced to two known driver bugs that nobody had fixed (one open issue with no maintainer reply). What was built, what failed, why the decision was to drop it from 1.0 and keep the recipe.",
 			"format": "breakdown",
 			"audience": "Android engineers weighing Vulkan for on-device models; managers who want to see a kill decision made on evidence",
@@ -820,7 +820,7 @@
 		{
 			"id": "i043",
 			"slug": "a-helper-model-that-guesses-the-next-words-sped-up-one-kind-of-answer-and-needed",
-			"title": "A helper model that guesses the next words sped up one kind of answer and needed 2.9 GB more memory",
+			"title": "A second AI model that guesses ahead made answers meant for apps 2.3 times faster, and took 2.9 GB more memory",
 			"angle": "On the NPU, the 'guess ahead with a second model' mode (DFlash) decoded JSON 2.3 times faster than off, but needed about 2.9 GB more memory and lost on ordinary prose and on the CPU. When the app tried it with 3,984 MiB free it refused, because it needed 6,060 MiB. The claim: a speed feature must be priced in memory and offered only to apps that can spare it.",
 			"format": "opinion",
 			"audience": "Engineers choosing speed features for on-device models; managers weighing hardware requirements",
@@ -858,7 +858,7 @@
 		{
 			"id": "i045",
 			"slug": "testing-each-part-of-an-app-for-tap-size-and-screen-readers-is-not-testing-the-s",
-			"title": "Testing each part of an app for tap size and screen readers is not testing the screen",
+			"title": "Testing each part of an app for small buttons and screen readers is not testing the screen",
 			"angle": "The parts passed their own checks. On the real chat screen 12 of 31 tests failed: touch areas 37 to 40 dp tall instead of 48, and a sheet handle with no label. The claim: check every screen that uses a part in a new role. Argued from the numbers (12 of 31, then 31 of 31), and the bug it also found, a ghost reply row.",
 			"format": "opinion",
 			"audience": "Android engineers adding accessibility checks to Compose; managers judging test strategy",
@@ -896,7 +896,7 @@
 		{
 			"id": "i047",
 			"slug": "my-phone-had-memory-for-a-conversation-of-67-072-word-pieces-why-the-app-stops-a",
-			"title": "My phone had memory for a conversation of 67,072 word pieces. Why the app stops at 16,384",
+			"title": "My phone had room for a conversation of 67,072 pieces of words. Why my app stops at 16,384",
 			"angle": "'As much as fits' meant 53,760 tokens on the CPU and 67,072 on the GPU for the 4B model on this phone. Filling 32K tokens takes about 40 s on the NPU and about 10 minutes on the CPU (37 to 48 tokens a second). The note: why the app caps its automatic choice at 16,384.",
 			"format": "note",
 			"audience": "Anyone setting a conversation length on a phone; app builders choosing defaults",
@@ -1160,7 +1160,7 @@
 		{
 			"id": "i061",
 			"slug": "after-an-ai-model-on-the-phone-s-ai-chip-is-closed-about-2-gb-of-memory-stays-ta",
-			"title": "After an AI model on the phone's AI chip is closed, about 2 GB of memory stays taken for another second",
+			"title": "When an AI model on the phone's AI chip is closed, about 2 GB of memory stays in use for another second",
 			"angle": "With the NPU, Qwen3.5 4B showed 607 MiB in the app's memory reading at one llama.cpp version and 76 MiB at the next, while the phone's free memory fell about the same. After close, used memory read 8,149 MiB, then 6,038 MiB a second later and flat for 29 s. Not a leak, but a model loaded at once sees 2 GB less. Reading the wrong meter gives the wrong answer.",
 			"format": "note",
 			"audience": "Android engineers measuring a model's memory",
@@ -1371,7 +1371,7 @@
 		{
 			"id": "i072",
 			"slug": "a-one-line-change-let-the-phone-s-ai-chip-read-a-long-instruction-61-faster-as-w",
-			"title": "A one-line change let the phone's AI chip read a long instruction 61% faster, as well as a bigger fix did",
+			"title": "Changing one line of code let the phone's AI chip read a long instruction 61% faster",
 			"angle": "Three builds on the same phone, same day, 2,071-token prompt, thinking-ahead mode on, three rotating rounds: 406 tokens a second with no patch, 651 with the bigger split patch, 654 with one line. With the mode off, 907 and 899. Replies drift no more than upstream's own switch. Later at a newer version: 388 to 648 (+67%). Distinct from the 8-bit report: it compares builds, not maths.",
 			"format": "note",
 			"audience": "Engineers on Qualcomm phones; managers judging engineering taste",
@@ -1391,7 +1391,7 @@
 		{
 			"id": "i073",
 			"slug": "reading-a-picture-took-16-seconds-on-the-phone-s-main-chip-nineteen-lines-of-cod",
-			"title": "Reading a picture took 16 seconds on the phone's main chip. Nineteen lines of code made it 3",
+			"title": "Reading a picture took 16 seconds on a phone's main processor. A 19-line fix made it 3",
 			"angle": "One picture, Qwen3.5 0.8B, CPU encoder: first read 5.4 s vs 18.1 s looked like an upstream regression; it was a different build (the earlier test used a preset with faster floating-point flags). Corrected measurements: 18.1 s in both; a flag brought 5.2 s; an upstream pull request with a 19-line ARM path brought 16.5 s to 3.1 s with greedy replies identical; an F16 file took 1.8-2.5 s. Told with the correction, since the first conclusion was wrong.",
 			"format": "breakdown",
 			"audience": "Engineers shipping image input without an NPU; managers judging how causes were isolated",
@@ -1451,7 +1451,7 @@
 		{
 			"id": "i076",
 			"slug": "limiting-a-number-in-an-ai-s-answer-made-the-rules-twelve-times-bigger-and-cost",
-			"title": "Limiting a number in an AI's answer made the rules twelve times bigger and cost under a millisecond",
+			"title": "Telling an AI which numbers it may write made its rules twelve times longer and cost under a millisecond",
 			"angle": "One whole-number field: rules grew from 190 to 2,289 bytes; four numbers and a string 564 to 9,215. Build under 1 ms (0.06 to 0.73 ms); per token 1.8 to 3.3-3.8 microseconds; rare full pass 5.8-6.0 to 9.1-10.5 ms. Measured on the Mac only. A text pattern that is not supported is silently ignored.",
 			"format": "note",
 			"audience": "Engineers adding schema rules to model output",
@@ -1699,7 +1699,7 @@
 		{
 			"id": "i089",
 			"slug": "frosted-glass-bars-kept-my-phone-s-graphics-chip-busy-for-8-of-the-11-millisecon",
-			"title": "Frosted-glass bars kept my phone's graphics chip busy for 8 of the 11 milliseconds it has to draw each picture, and the fix was fewer steps",
+			"title": "Frosted-glass bars kept my phone's graphics chip busy for 8 of the 11 milliseconds it has to draw each picture, and the fix was fewer drawing steps",
 			"angle": "Glass bars cost a flagship 8 ms of each 11.1 ms frame while a chat scrolled. A third pass made the median better and the jank worse (1.4% to 2.8%). Blurring a half-size copy brought the overrun from +7.2 ms to -0.1 ms at the 99th percentile; letting the bar draw the chips saved a quarter of the CPU time; at 120 Hz the cost is each extra pass, not the pixels. What each step measured, and why weaker phones get lighter glass.",
 			"format": "breakdown",
 			"audience": "Android engineers with a heavy visual effect; managers who want to see measuring before tuning",
@@ -1781,7 +1781,7 @@
 		{
 			"id": "i093",
 			"slug": "how-i-move-the-app-onto-a-newer-engine-and-check-that-nothing-broke",
-			"title": "How I move the app onto a newer engine and check that nothing broke",
+			"title": "How I update the program under my app and check that nothing broke",
 			"angle": "Two upgrades in eleven days (174 and then 326 commits). The method: 76 requests whose answers must match upstream's server exactly on the Mac and the phone's AI chip, patches checked against their drop conditions, and a list of what is not re-measured. Patches 0004, then 0001 and 0007, were retired because upstream now does the same. One thing found on the way: a named tool choice is not enforced on Qwen3.5.",
 			"format": "breakdown",
 			"audience": "Engineers who depend on llama.cpp; managers judging release discipline",
@@ -1952,7 +1952,7 @@
 		{
 			"id": "i102",
 			"slug": "why-a-web-page-with-the-right-password-is-turned-away-by-a-server-that-says-it-a",
-			"title": "Why a web page with the right password is turned away by a server that says it accepts anything",
+			"title": "Why a web page with the right password gets no answer from a server that says it accepts anything",
 			"angle": "llama-server's preflight answers Access-Control-Allow-Headers with a star and credentials on. A star never covers Authorization, and with credentials it is read as a header literally named star. So a page on another origin sending Authorization: Bearer fails. The SDK server lists the headers it allows instead.",
 			"format": "note",
 			"audience": "Engineers who call a local server from a web page",
@@ -2050,7 +2050,7 @@
 		{
 			"id": "i107",
 			"slug": "why-my-phone-answers-other-devices-exactly-as-the-original-program-would-not-bet",
-			"title": "Why my phone answers other devices exactly as the original program would, not better",
+			"title": "Why my phone answers questions from other devices exactly as the original program would, not better",
 			"angle": "27 of 27 requests to llamabro-server matched upstream llama-server in status and body, embeddings 5 of 5, and the official OpenAI and Anthropic Python libraries worked. The one deliberate difference, a bad body, is written down and kept out of the set. Argues that an exact copy lets the engine upgrade carry over, and what it costs.",
 			"format": "opinion",
 			"audience": "Engineers who point OpenAI or Anthropic clients at a local server; managers weighing compatibility",

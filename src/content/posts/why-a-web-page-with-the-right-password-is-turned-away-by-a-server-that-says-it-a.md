@@ -1,6 +1,6 @@
 ---
-title: Why a web page with the right password is turned away by a server that says it accepts anything
-description: A web page that sends a password to the original AI server program is stopped by the browser before its question leaves, because the server's "anything goes" answer leaves the password out. The server Llama Bro runs on a phone names what it accepts instead.
+title: Why a web page with the right password gets no answer from a server that says it accepts anything
+description: Before a web page may send a question to a server somewhere else, the browser asks that server for permission. The free AI server my app is built on answers with a star that is meant to mean "anything", and browsers never read that star as covering the password. The server my app runs on a phone names the password instead, so the question gets through.
 pubDate: 2026-12-18
 type: note
 tags: [Llama Bro, llama.cpp, security]
@@ -12,35 +12,34 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself. Its SDK, the kit a developer builds an app with, can also turn the phone into a small server, so that a laptop or a web page can send it questions over the network. If the server has a key, which works like a password, every request has to carry it. This note is about a web page that carries the right key to the original server program and is turned away anyway: the browser stops the question before it is sent, and the page gets no answer. Llama Bro's server does one thing differently so that this does not happen.
+[Llama Bro](/projects/llama-bro/) is my app for running AI models on an Android phone itself, and a kit other app makers can build their own apps with. The kit can turn the phone into a small server: a program that waits for questions sent over Wi-Fi, from a laptop or a web page, and answers them with the AI model on the phone. The server can be locked with a password, and then every question has to carry it. This note is about a web page that sends the right password to another server, the one Llama Bro's is modelled on, and still gets no answer: the browser itself holds the question back. Llama Bro's server answers one thing differently, so that the question goes through.
 
-## What happens before a web page sends anything
+## The browser asks permission first
 
-A web page is only allowed to call a server on a different address if that server agrees. Before the real request, the browser sends a short question of its own: "I would like to send these details along with my request. May I?" The server answers with a list of the details it accepts. Browsers call that first question a preflight.
+Llama Bro is built on llama.cpp, the free, open-source program that runs the model. llama.cpp comes with a server of its own. In this note, "the original server" means that one.
 
-The key travels in a detail called `Authorization`, written as `Authorization: Bearer` followed by the key. So the page asks to send `Authorization`, and the server has to say yes.
+Browsers have a safety rule. When a web page from one place, such as a website, wants to send a question to a server somewhere else, such as the phone, the browser first asks that server for permission. Its question is, in effect: "This page wants to send its question with these labels attached. Is that all right?" A label is a short line of extra information that travels with the question, like a note on an envelope. The password travels in one of them, a label called `Authorization`.
 
-## The answer that looks like yes
+The server answers with the labels it accepts. If the password label is not among them, the browser never sends the question, and the page gets no answer.
 
-The original server is llama-server, part of llama.cpp, the free, open-source program that does the work of running the model, which Llama Bro is built on. Its answer to that question is a star, which means "anything". It also tells the browser that the page may send credentials, things like a password or a login cookie.
+## The original server answers with a star
 
-That does not work, for two reasons I read in MDN, the reference most web developers use, quoted in [the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f203):
+The original server does not list the labels. It answers with a single star, the symbol `*`, which is meant to mean "any label at all".
 
-- The star never covers `Authorization`. That one detail always has to be named in the list.
-- When credentials are allowed, the star stops meaning "anything" and is read as a detail whose name is literally a star.
+Browsers do not read the star that way for the password. MDN, a website most web developers use as their guide to how browsers behave, says the star never covers `Authorization`: the password label always has to be named. [The full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f203) quotes it.
 
-So a page on another address that sends the key is refused by the browser before its real request goes out. The server has said yes to everything, and the one detail that matters is not in it. I have not run a page against the original server to watch this happen. It follows from that documentation and from what the original's code sends.
+So the page has the right password, the server meant to say yes to everything, and the browser still holds the question back. I have not tried this in a browser myself. I am going by what MDN says browsers do, and by what the original server's own code sends.
 
-## What the Llama Bro server does instead
+## What Llama Bro's server does instead
 
-When the app lets web pages from other addresses call the server, the server's answer lists the details it accepts by name: `Authorization`, `x-api-key`, `anthropic-version` and `Content-Type`. Everywhere else in this exchange, Llama Bro's server answers as the original does, and this is the one place it departs on purpose. [The decision record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d215) has the rest. Why I keep the server so close to the original, and the other places I did not, is in [an earlier post](/blog/why-my-phone-answers-other-devices-exactly-as-the-original-program-would-not-bet/).
+Llama Bro's server answers with a short list of the labels it accepts, each named in full, and `Authorization` is on it. So the browser sends the question, password and all. On purpose, this is the one way its answer to the browser's permission question differs from the original server's; [the decision record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d215) has the rest.
 
-The default in the SDK is stricter: it refuses web pages from other addresses altogether, as the original does in its stricter setting. An app has to turn the permission on.
+Whether web pages from other places may use the server at all is up to the person who builds the app with the kit. Unless they switch it on, the server refuses every question from such a page. The original server can be set up to refuse them too.
 
 ## The details, for engineers
 
 The story above is complete without this section.
 
-The setting is `cors = Cors.Any` in the server's configuration. Under it, the preflight lists `Authorization`, `x-api-key`, `anthropic-version` and `Content-Type` as the allowed request headers, where upstream sends `Access-Control-Allow-Headers: *` together with `Access-Control-Allow-Credentials: true`. Under the default, `Cors.None`, a request from another origin gets a 403, as llama-server's `--cors localhost` does. The finding rests on MDN's page for `Access-Control-Allow-Headers`, read on 2026-11-28, and on upstream's `common/common.h` (the `*` and credentials defaults) and `tools/server/server-http.cpp` (its preflight). I did not test it in a browser.
+The setting is `cors = Cors.Any` in the server's configuration. Under it, the preflight (the browser's permission question above) lists `Authorization`, `x-api-key`, `anthropic-version` and `Content-Type` as the allowed request headers, where upstream sends `Access-Control-Allow-Headers: *` together with `Access-Control-Allow-Credentials: true`. That pairing fails for a second reason too: in a request with credentials, MDN says the `*` is read as the literal header name `*`, with no wildcard meaning at all. Under the default, `Cors.None`, a request from another origin gets a 403, as llama-server's `--cors localhost` does. The finding rests on MDN's page for `Access-Control-Allow-Headers`, read on 2026-11-28, and on upstream's `common/common.h` (the `*` and credentials defaults) and `tools/server/server-http.cpp` (its preflight). I did not test it in a browser.
 
-One consequence: browsers cache a preflight, and Llama Bro no longer sends the one-day cache that the Ktor CORS plugin used to add, so they ask more often, as they do against the original. How I check that the rest of the server answers like the original is in [another post](/blog/does-the-phone-app-answer-exactly-like-the-original-program/).
+One consequence: browsers cache a preflight, and Llama Bro no longer sends the one-day cache that the Ktor CORS plugin used to add, so they ask more often, as they do against the original. Why I keep the server so close to the original, and the other places I did not, is in [an earlier post](/blog/why-my-phone-answers-other-devices-exactly-as-the-original-program-would-not-bet/). How I check that the rest of the server answers like the original is in [another post](/blog/does-the-phone-app-answer-exactly-like-the-original-program/).

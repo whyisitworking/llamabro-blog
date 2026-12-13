@@ -1,7 +1,8 @@
 ---
-title: The usual models crashed on load, so I cut a second route to the phone's graphics chip
-description: Llama Bro runs AI models on your phone, and I tried a second way of making it use the phone's graphics chip. On my phone the usual models shut the program down as they loaded, and the one that did load answered in nonsense. Why I cut it, what a later retry found, and what I kept.
+title: The usual AI models crashed as they started, so I cut a second way to use the phone's graphics chip
+description: Llama Bro runs AI models on your phone, and I tried a second way of making it use the phone's graphics chip. On my phone the two popular models I tried closed the program as they started up, and the one that did start answered in nonsense. Why I cut it, what a later retry found, and what I kept.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: breakdown
 tags: [GPU, llama.cpp, Llama Bro]
 sources:
@@ -15,29 +16,31 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, like LM Studio does on a computer, with nothing sent over the internet. You pick a model, it downloads, and you talk to it. The work can be done by three chips in the phone, and the graphics chip is one of them.
+[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, like LM Studio does on a computer, with nothing sent over the internet. It is my app, and also a kit other apps can use. You pick a model, it downloads, and you talk to it. Three chips in the phone can do the work of running the model: its main processor, its graphics chip (the chip that draws the screen) and its AI chip.
 
-There are two common ways for an app to hand work to a graphics chip. One is called OpenCL. The other is called Vulkan. I built Llama Bro's support for Vulkan, tested it on my phone, and then cut it from the first release. On the phone I tested, loading the usual kind of model with Vulkan shut the whole program down every time, and the one model that did load gave nonsense. This post is about what happened, and why I cut it.
+There are two common ways for an app to hand work to a graphics chip. One is called OpenCL. The other is called Vulkan. I built Llama Bro's support for Vulkan, tested it on my phone, and then cut it from the first release. On the phone I tested, the two popular models I tried made the whole program close every time I started them up with Vulkan, and the one model that did start gave nonsense. This post is about what happened, and why I cut it.
 
 ## The short version
 
 - The phone is a OnePlus 13. Its graphics chip is made by Qualcomm and called the Adreno 830.
-- With Vulkan, six loads of two ordinary models all ended the same way: the program running the model shut down on the spot, with no error it could catch and recover from.
-- A smaller model did load, but when I said "Hello" it answered "edlyedlyedly" and kept going.
-- Both faults are bugs in the chip's own driver, the software the chip maker supplies. Other people had reported them. When I looked, neither was fixed.
-- I took Vulkan out of the first release and kept the graphics chip working through the other route, OpenCL. Later I got Vulkan working with patches, and it was slower than the processor.
+- With Vulkan, six tries at starting two ordinary models all ended the same way: the program running the model closed on the spot, with no chance to recover.
+- A smaller model did start, but when I said "Hello" it answered "edlyedlyedly" and kept going.
+- Both faults are bugs in the chip's own driver, the software the chip maker supplies so that programs can use the chip. Other people had reported them. When I looked, neither was fixed.
+- I took Vulkan out of the first release and kept the graphics chip working through the other way, OpenCL. Later I got Vulkan working with some fixes to llama.cpp's code, and it was slower than the main processor.
 
 ## What I built
 
 The speed of Llama Bro comes from llama.cpp, a free, open-source program that does the work of running the model. It already has a part that talks to Vulkan. My job was to get that part into an app and check that it works on a real phone. That is the same job I did for the phone's AI chip and for OpenCL.
 
-The Vulkan part built cleanly. Once it was in an app, the phone listed the graphics chip as a device the app could use. Listing a device is not the same as running a model on it, so the next step was to load models and ask them things.
+The Vulkan part went into the app without trouble. Once it was in, the phone listed the graphics chip as something the app could use. Being listed is not the same as running a model on it, so the next step was to start models and ask them things.
 
 ## What happened on the phone
 
-I tested with llama.cpp's own server program, built from the same source as Llama Bro's, rather than through my app. I told it to put the whole model on the graphics chip.
+Before a model can answer, it has to be loaded: copied from the phone's storage into memory and set up on the chip that will run it. That is the wait you see after picking a model and before you can type. Loading is where things went wrong.
 
-I tried two models that many people run, Qwen3.5 4B and Llama 3.2 3B, in the usual compressed form. Compressing a model stores each of its numbers in fewer bits, so the file is smaller and fits in a phone. The form I used is called Q4_K_M. Six loads in all, and every one ended the same way. The program stopped dead.
+I tested with a ready-made program that comes with llama.cpp for running a model, made from the same code as Llama Bro's, rather than through my app. I told it to put the whole model on the graphics chip.
+
+I tried two models that many people run: Qwen3.5 4B and Llama 3.2 3B. Both are AI models you can download and run on a phone. A model is made of numbers, and "4B" means four billion of them. I used the usual compressed form of each. Compressing a model stores each of its numbers in less space, so the file is smaller and fits in a phone. Six loads in all, and every one ended the same way. The program stopped dead.
 
 ```sketch
 kind: flow
@@ -48,30 +51,29 @@ steps:
   - { label: The program closes, note: Nothing in it can stop this }
 ```
 
-Here is what is going on in that picture. To run a model on a graphics chip, the app hands the driver a set of small programs, and the driver prepares each one for the chip. On this phone, the driver failed to prepare one of them, the one that multiplies the numbers of this compressed form. All it said was "unknown error". llama.cpp then passed that error up in a way nothing above it catches, and the whole program ended.
+Here is what is going on in that picture. To run a model on a graphics chip, the app hands the driver a set of small programs, and the driver prepares each one for the chip. On this phone, the driver failed to prepare one of them: the one that does the multiplying for this compressed form. All it said was "unknown error". llama.cpp had no way to recover from that, so the whole program closed.
 
-That last part is what made this serious. When Llama Bro loads a model, it tells the app where the model ended up running and why, and when a chip cannot be used it says so, so the app can carry on. This crash happens too deep for any of that: the program ends before Llama Bro can report anything. An app using Llama Bro that told it to prefer the graphics chip through Vulkan would have closed in the middle of loading, on a phone like mine.
+That last part is what made this serious. When Llama Bro loads a model, it tells the app which chip the model ended up on and why, and when a chip cannot be used it says so, so the app can carry on with another chip. This crash happens too early for any of that: the program closes before Llama Bro can say anything. An app using Llama Bro that asked for the graphics chip through Vulkan would have closed in the middle of loading, on a phone like mine.
 
-I tried six settings in llama.cpp that turn off particular shortcuts the Vulkan code takes to go faster, one at a time and all together. None of them avoided the crash.
+llama.cpp has six settings that turn off particular shortcuts its Vulkan code takes to go faster. I tried them one at a time and all together. None of them avoided the crash.
 
 ## The model that did load
 
-A smaller model, Qwen3 0.6B, in a different compressed form called Q8_0, loaded without crashing. I said "Hello" and asked for 32 words back.
+A smaller model, Qwen3 0.6B (0.6 billion numbers), in a different, less compressed form, loaded without crashing. I said "Hello" and asked for 32 words back.
 
-The processor answered with a sentence: "Question! I'm a bit confused about the problem. Let me try". Vulkan answered "edlyedlyedly" and went on in the same way. It was also slower. Models write in small chunks, roughly a word or part of one, called tokens. Vulkan wrote 34.8 tokens a second and the processor wrote 70.1, so the one model that loaded was both slower and wrong.
+The main processor answered with a sentence: "Question! I'm a bit confused about the problem. Let me try". Vulkan answered "edlyedlyedly" and went on in the same way. It was also slower. Models write in small pieces, roughly a word or part of one. Vulkan wrote 34.8 pieces a second and the main processor wrote 70.1, so the one model that loaded was both slower and wrong.
 
 ## Whose bug it was
 
-I first suspected my own build. I had built the Vulkan part with the Android developer kit's own tools, and the tool that converts those small programs into the form a driver reads might have produced faulty code. That suspicion was wrong. People on llama.cpp's public list of reported problems had already checked: two different versions of that tool produced exactly the same code for the failing program, byte for byte, and the code passed the standard check for valid programs. The same crash had been reported on two other phones with the same graphics chip, and one of those reporters had traced it to the driver.
+I first suspected my own work. I had made the Vulkan part with the tools in Google's kit for building Android apps, and the tool that turns those small programs into the form a driver reads might have produced faulty ones. That suspicion was wrong. People on llama.cpp's public list of reported problems had already checked: two different versions of that tool produced exactly the same program, byte for byte, and it passed the standard check for valid programs. The same crash had been reported on two other phones with the same graphics chip, and one of those reporters had traced it to the driver.
 
-What the record says, as of when I looked:
+What the record said, as of when I looked:
 
-- The crash happens only for this one compressed form. Other forms pass.
-- It happens when one setting inside the program is 32 or more, and not below 32.
-- Mesa's drivers, an open-source set of graphics drivers, compile the same program fine.
-- The issue was open and marked stale, with no reply from a maintainer and no fix.
+- The crash happens only for this one compressed form. Other forms do not hit it.
+- Open-source drivers for the same chip, not made by Qualcomm, prepare the same program without trouble.
+- The report was still open and had been marked as gone quiet, with no reply from the people who run llama.cpp and no fix.
 
-The nonsense in the smaller model matched a different known driver bug. The driver gets wrong a certain way of packing small numbers together. A Qualcomm engineer had written a fix for llama.cpp, but it was a draft and not merged, and it did not mention my chip or the crash.
+The nonsense from the smaller model matched a different known bug in the same driver. A Qualcomm engineer had written a fix for llama.cpp, but it was a draft and not yet accepted, and it did not mention my chip or the crash.
 
 So there were two bugs, neither mine, and neither fixed in the original llama.cpp project.
 
@@ -79,34 +81,35 @@ So there were two bugs, neither mine, and neither fixed in the original llama.cp
 
 The decision, in my own words from the record: Vulkan comes out of the first release, and the graphics chip is served by OpenCL. The reasons:
 
-- The crash cannot be caught, so with Vulkan an app using Llama Bro could close in the middle of loading a model.
+- The crash cannot be recovered from, so with Vulkan an app using Llama Bro could close in the middle of loading a model.
 - It would need two fixes from other people, and neither was in sight.
-- I already had a route to the same chip that worked. OpenCL on the same phone read prompts about three times faster than the processor ([how OpenCL did](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f63)).
+- I already had a way to the same chip that worked. A model works in two stages: first it reads what you sent it, then it writes its answer. On the same phone, OpenCL read what it was sent about three times faster than the main processor ([how OpenCL did](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f63)).
 
-I kept the recipe for building the Vulkan part, so that I could try again once the upstream fixes arrived. Llama Bro asks for a device by its kind, such as "the graphics chip", and not by the route it is reached through. So if Vulkan came back, nothing in the public interface would change.
+I kept the build steps for the Vulkan part, so that I could try again once others' fixes arrived. An app using Llama Bro asks for a chip by what it is, such as "the graphics chip", and not by which of the two ways is used to reach it. So if Vulkan came back, apps using Llama Bro would not need to change.
 
 ## Trying again, and what I found
 
-I did retry two weeks later, with a newer llama.cpp, on a driver newer than the one in the other people's reports. This time I used llama.cpp's own test program, which runs each of those small programs on the chip and checks its results. Vulkan was still broken, and in more places. Besides the original crash, the multiplying programs for five other kinds of model file also failed to prepare, and the few checks that ran before each crash gave wrong results.
+I did retry two weeks later, with a newer llama.cpp, on a driver newer than the one in the other people's reports. This time I used a test program that comes with llama.cpp, which runs each of those small programs on the chip and checks its results. Vulkan was still broken, and in more places. Besides the original crash, the multiplying programs for five other kinds of model file also failed to prepare, and the few checks that ran before each crash gave wrong results.
 
-Qualcomm's engineer had by then written three fixes for this driver, and I applied them. They cured every case except the original one, the crash for the Q4_K_M form. For that, I traced the cause down to one step in the program, where it reads a group of four numbers at once. Reading two at a time instead works. With that change, which is my own patch, every check passed and the models' answers made sense. On Llama 3.2 3B, Vulkan's answers matched OpenCL's word for word in all three rounds.
+Qualcomm's engineer had by then written three fixes for this driver, and I applied them to my copy of llama.cpp's code. They cured every case except the original one, the crash for the usual compressed form. For that, I tracked the fault down to one step in that small program, and wrote a change of my own that does the step in a slightly different way. With it, every check passed and the models' answers made sense. On Llama 3.2 3B, Vulkan's answers matched OpenCL's word for word in all three rounds.
 
-There was one more problem. When a big batch of work went to the chip at once, it took about 1.7 seconds, and the driver then gave up on the chip and reported it lost, which stopped the run. I fixed it by sending the work in smaller pieces.
+There was one more problem. When a big batch of work went to the chip at once, the driver gave up on the graphics chip partway through and reported it as no longer there, which stopped the run. I fixed it by sending the work in smaller pieces.
 
-So Vulkan can be made to work on this phone. It is not worth it. On Llama 3.2 3B, reading a long instruction took about four times as long as on the processor and about fourteen times as long as with OpenCL. Writing the answer was about 10% slower than the processor. The one gain is the load: 4 seconds, against about 6 on the processor and 13 to 15 on OpenCL (68 seconds the very first time).
+So Vulkan can be made to work on this phone. It is not worth it. I timed Llama 3.2 3B given a long instruction. Reading that instruction took about four times as long with Vulkan as on the main processor, and about fourteen times as long as with OpenCL. Writing the answer was about 10% slower than on the main processor. The one gain is loading, the wait before the model is ready: 4 seconds with Vulkan, against about 6 on the main processor and 13 to 15 with OpenCL (68 seconds the very first time).
 
-My decision to leave it out held, now for speed and not for crashes. I then took the build recipe out of the live code and moved it, with the patches, into a research folder ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d112)).
+My decision to leave it out held, now for speed and not for crashes. I then took the Vulkan build steps out of the app's code and moved them, with the fixes, into a research folder ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d112)).
 
 ## What this does not tell you
 
-- It is one phone, a OnePlus 13, and one graphics chip. A newer chip, or a newer driver, could behave differently. Qualcomm's newer chips have extra hardware that may change the speed.
+- It is one phone, a OnePlus 13, and one graphics chip. A newer chip, or a newer driver, could behave differently. Qualcomm's newer graphics chips have extra parts built for the kind of multiplying a model does, which may change the speed.
 - It says nothing about Vulkan on other makers' chips. The faults here are in this chip's driver.
-- Even after my patches, any failure to prepare one of those small programs still ends the whole program. A driver with a different bug would take an app down in the same way.
+- Even after the fixes, if the driver fails to prepare any one of those small programs, the whole program still closes. A driver with a different bug would take an app down in the same way.
 
 ## The details, for engineers
 
 The story above is complete without this section. These are the exact versions and numbers.
 
+- **The forms and the route.** The usual compressed form is Q4_K_M; the smaller model was Qwen3 0.6B at Q8_0. The first tests ran in llama.cpp's `llama-server`. The six loads were Qwen3.5 4B and Llama 3.2 3B at Q4_K_M, fully offloaded. The Qwen3 0.6B generation figures are tokens a second.
 - **First test.** llama.cpp build b12052. The Vulkan library was about 31.4 MB, mostly precompiled shaders, and 6.1 MB inside the AAR. It built with NDK 29.0.14206865 and Vulkan-Headers and SPIRV-Headers 1.3.275.
 - **The crash.** In the server log: `ggml_vulkan: compute pipeline creation failed for mul_mat_vec_q4_k_f32_f32: vk::Device::createComputePipeline: ErrorUnknown`, then `terminating due to uncaught exception of type vk::UnknownError`. ggml-vulkan re-throws the error at `ggml-vulkan.cpp:771-775`.
 - **Switches tried.** `GGML_VK_DISABLE_INTEGER_DOT_PRODUCT`, `_F16`, `_COOPMAT`, `_MMVQ`, `_DOT2` and `_BFLOAT16`, alone and together. None helped.

@@ -2,6 +2,7 @@
 title: How the app decides which AI models "fit this phone"
 description: Llama Bro's model search has a "Fits this phone" switch. Behind it is one number, a limit on how big a model can be. Here is the number for 8, 12 and 16 GB phones, and the two ways the Hugging Face website can get it wrong.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: note
 tags: [memory, Hugging Face, Llama Bro]
 sources:
@@ -12,39 +13,45 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, like LM Studio for your phone. Its search finds models on Hugging Face, the website where they are shared, and has a switch called "Fits this phone". It hides the models that would not run. This post is about what that switch does: it is one number, and it is simple enough to work out by hand.
+[Llama Bro](/projects/llama-bro/) is my app for running AI models on an Android phone itself and the kit other apps can use to do the same. Its search finds models on Hugging Face, the website where people share them, and has a switch called "Fits this phone". Turn it on and the models too big for your phone drop out of the list. This post is about how the app decides that. It comes down to one number, and it is simple enough to work out by hand.
 
 ## The number
 
-A model is a very long list of numbers, and a "4B" model has four billion of them. A model has to sit in the phone's memory while it runs, and I let it use half of the phone's total memory. That is a judgement, not something I measured on several phones.
+An AI model is a very long list of numbers. They are what the model learned when it was made, and they are the model. A "4B" model has four billion of them. While a model runs, the whole thing has to sit in the phone's memory, and I let it use half of the phone's total memory. That is a judgement, not something I measured on several phones.
 
-The search results say how many numbers each model has, but not how big its file is. So the app guesses the file from the count, by the rule of thumb in [an earlier post](/blog/how-big-is-a-q4-k-m-file/): each number takes 5.2 bits, where a bit is the smallest unit of storage and eight bits make a byte. A model fits when that guessed file is smaller than half the phone's memory. Turned around, the limit is the memory a model may use, in bytes, times 8, divided by 5.2.
+The search results say how many numbers each model has, but not how big its file is. So the app guesses. The files people share for phones are squeezed to save space, and in [an earlier post](/blog/how-big-is-a-q4-k-m-file/) I found that, on average over six such files, each number takes 5.2 bits. A bit is the smallest unit of storage, and eight bits make a byte. A model counts as fitting when its guessed file takes less than half the phone's memory.
+
+Turned around, that gives the most numbers a model can have and still fit:
 
 | Phone memory | Memory a model may use | Most numbers a model can have |
 |---|---|---|
-| 8 GiB | 4 GiB | 6,607,641,993 |
-| 12 GiB | 6 GiB | about 9.91 billion |
-| 16 GiB | 8 GiB | about 13.2 billion |
+| 8 GB | 4 GB | about 6.6 billion |
+| 12 GB | 6 GB | about 9.91 billion |
+| 16 GB | 8 GB | about 13.2 billion |
 
-The table counts memory in GiB, the unit memory chips come in, which is a little larger than the GB a download is counted in. A phone sold with 8 GB of memory has 8 GiB. The search sends that limit to Hugging Face with the question, so the website does the filtering.
+When the switch is on, the app sends this limit to Hugging Face along with what you typed, and the website sends back only the models under it.
 
 ## A model that sees pictures has a lower limit
 
-Some models can look at a photo. They need a second file, the picture reader, which on average adds 28.5% to the size of the model's file, over the four models I measured. So the limit for them is the plain limit divided by 1.285, which is about 5.1 billion on an 8 GiB phone.
+Some models can look at a photo. They need a second file that does the looking, and on the four such models I measured, that file added 28.5% on average to the size of the model's main file. So for them the limit is the plain one divided by 1.285: about 5.1 billion numbers on an 8 GB phone, instead of 6.6 billion.
 
-Between 5.1 and 6.6 billion, a picture model still shows in the list, marked "Too big". The other choice was to hide it, and that would also have hidden text-only models in that range that run fine.
+A picture model with between 5.1 and 6.6 billion numbers still shows in the list, marked "Too big". The other choice was to hide it, and that would also have hidden text-only models of that size, which run fine.
 
-## The website's count is only as good as the upload
+## The website only knows what each upload says about itself
 
-The filter takes a plain number, such as `max:4000000000`. In my test it returned the same top five results as `max:4B`.
+Every model on Hugging Face was put there by someone, and each upload states its own count of numbers. The website filters on that stated count, and some counts are wrong.
 
-But it trusts the count that each upload reports about itself, and some are wrong. Searching "qwen" with a limit of 4B listed a 27B upload, one with about 27 billion numbers, that reports only 460,730,096. Such a model gets past the filter and shows the fit its own count gives, as it would without the filter. Once you open it, the app reads its real file sizes, and those correct the label.
+Searching for "qwen", the name of one family of models, with a limit of 4 billion, the list included an upload with about 27 billion numbers, far too big. It states its count as 460,730,096, under half a billion. So it gets through the filter, and the "fits" or "too big" mark beside it is worked out from that wrong count, so it can say the model fits when it does not. Once you open the model, the app reads the real sizes of its files, and those put the mark right.
 
-An upload that reports no count at all is outside every range. Of the first 100 uploads for "lora", 2 had no count. With a limit of a trillion, which every real model is under, none of the 100 results was one without a count: those two had dropped out. To see such a model you pick "Any size".
+Some uploads state no count at all, and the website leaves them out whenever any size limit is set. I searched for "lora", a kind of small add-on people share for models. Of the first 100 results, 2 stated no count. With a limit of a trillion numbers, far more than any real model has, those two were gone from the list. So a limit, however large, hides them. To see such a model you set the size to "Any size".
 
 I tested this on one day, 2026-11-20, so the website may have changed since.
 
 ## The details, for engineers
+
+The table's memory figures are GiB: a phone sold as 8 GB has 8 GiB, a little more than 8 billion bytes. The limit is the largest parameter count `P` with `P × 5.2 / 8` below the budget in bytes, so about the budget times 8 / 5.2: 6,607,641,993 for a 4 GiB budget.
+
+The Hub's `num_parameters` filter takes the limit as a plain integer: `max:4000000000` returned the same top five results as `max:4B`.
 
 The limit is the largest parameter count `P` with `P × 5.2 / 8` below the budget. The code finds it by binary search over the row's own fit function, `Guess.fit`, rather than the closed form, so the limit and the "Too big" label cannot disagree on a text model. `GuessTest.theFitCapIsTheLargestParameterCountThatIsNotTooBig` checks that the limit is not Too big and one more is, on four budgets.
 

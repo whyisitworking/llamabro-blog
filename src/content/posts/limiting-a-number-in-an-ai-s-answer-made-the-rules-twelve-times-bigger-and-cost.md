@@ -1,7 +1,8 @@
 ---
-title: Limiting a number in an AI's answer made the rules twelve times bigger and cost under a millisecond
-description: An app can make an AI write its answer in a fixed form, and can say which numbers are allowed. The rules for that grew a lot, but the extra time was too small to notice. One kind of rule, for text, can be quietly ignored.
+title: Telling an AI which numbers it may write made its rules twelve times longer and cost under a millisecond
+description: An app can make an AI answer by filling in boxes, like a form, and can say which numbers each box allows. That made the AI's rules about twelve times longer, but the extra wait was too small to notice. A rule for the shape of a piece of text can be skipped without the app being told.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: note
 tags: [llama.cpp, methodology, Llama Bro]
 sources:
@@ -13,15 +14,17 @@ derived:
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself. An app that uses it can ask for an answer in a fixed form, such as a star rating from 1 to 5, so that the app can read it without guessing. llama.cpp, the free program that does the work of running the model, holds the model to that form with a set of rules called a grammar. Each slot in the form, such as the star rating, is called a field. This post is about what it costs to add one more rule: that a whole number must stay inside the range the app can store.
+[Llama Bro](/projects/llama-bro/) is my app for running AI models on an Android phone itself, and the kit other apps can use to do the same. An app that uses it can ask the AI to answer by filling in boxes, like a form: a star rating from 1 to 5, say, and a few words of reason. Then the app can read the answer without guessing. Behind the scenes, llama.cpp, the free, open-source program that runs the model, holds the AI to that form with a written list of rules.
 
-## Why add the limit
+This post is about one extra rule: that a number the AI writes must be small enough for the app to keep. It made the list of rules about twelve times longer, and it added less waiting than anyone could notice.
 
-Without it, a model can write a number too big for the app to store. The app then rejects the answer, and you find out only when it fails. With the limit, the model cannot write that number at all. I made it the default in Llama Bro's library, and [the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d88) has the decision.
+## Why the limit is needed
+
+An app stores each number in a space of a fixed size. The most common kind holds numbers up to about two billion, which is ten digits. Without the limit, the AI is allowed to write a number of up to 16 digits. If it does, the app cannot store it and rejects the whole answer, and you find out only when it fails. With the limit, the AI cannot write such a number in the first place. I made the limit the default in Llama Bro's kit.
 
 ## What it costs
 
-The rules get much bigger. They are stored as text, and a byte is about one letter of it. One whole-number field goes from 190 to 2,289 bytes of rules, about 12 times as much. A form with a piece of text and four whole numbers goes from 564 to 9,215 bytes.
+The list of rules is stored as text. For one number box it grows from 190 to 2,289 letters, about 12 times as long. (Each letter takes one byte, the unit the chart uses.) For a form with one text box and four number boxes it grows from 564 to 9,215.
 
 ```sketch
 kind: bars
@@ -33,19 +36,25 @@ bars:
   - { label: With limits, value: 2289, tone: warm }
 ```
 
-The time barely moves:
+A longer list would only matter if it made you wait longer for the answer, and it barely does. Before each answer, getting the rules ready took under a thousandth of a second, even for the largest form I tried, though a noisier run took 1.4 thousandths. While the AI writes, each check of its next piece of a word takes up to two millionths of a second longer. Even the slowest checks, which happen now and then, take about a hundredth of a second.
 
-- **Setting up the rules for one request** stays under 1 ms. For the largest form I tried, it took 0.06 ms without limits and 0.73 ms with them. A noisier run gave 1.4 ms.
-- **Checking each piece of the answer** against the rules (a model writes in small pieces, roughly a word or part of one, called tokens) goes from about 1.8 microseconds to between 3.3 and 3.8 microseconds. A microsecond is a thousandth of a millisecond.
-- **The rare slow case** is when the model picks a piece the rules forbid. Then llama.cpp checks every piece in the model's word list, to find one that is allowed. That goes from 5.8 to 6.0 ms up to 9.1 to 10.5 ms.
-
-I measured this on my computer, with the model's word list loaded but no model running, in two runs. The program I measured with was not kept. I did not measure it on a phone. I would expect it to be a few times slower there, which is still small.
+I timed this on my computer, with only the model's word list loaded and no model running, not on a phone.
 
 ## A rule that is skipped without a word
 
-Text can be held to a pattern too, such as "three letters, then a dash". llama.cpp turns only part of the pattern language into rules. Write a pattern it does not support, and the field quietly accepts any text. The only sign is a line in llama.cpp's log. A pattern with unbalanced brackets is different: that fails the request.
+An app can also say what a piece of text must look like, such as "three letters, then a dash". It writes this in a shorthand that programmers use, and llama.cpp understands only part of that shorthand. If the app uses a part llama.cpp does not understand, the AI may write any text at all in that box, and the app is not told. The only sign is a line in llama.cpp's log, a running record that usually only developers read. A rule that is simply written wrong, such as one with a bracket opened and never closed, is different: the app gets an error instead of an answer.
 
 ## The details, for engineers
+
+The story above is complete without this section.
+
+Size is measured in bytes of GBNF grammar text, on the host, with LFM3-1.7B's vocabulary loaded vocab-only and no inference. Timings, also on the host, in two runs:
+
+- **Grammar setup**, once per request: under 1 ms. For the largest form, 0.06 ms unbounded and 0.73 ms bounded; a noisier run gave 1.4 ms.
+- **Per-token accept**: about 1.8 microseconds unbounded, 3.3 to 3.8 microseconds bounded.
+- **Full-vocabulary apply**, the rare path where the sampled token fails the grammar and llama.cpp re-filters the whole vocabulary: 5.8 to 6.0 ms unbounded, 9.1 to 10.5 ms bounded.
+
+I did not measure it on a phone. I would expect a phone to be a few times slower, which would still be small. [The decision record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d88) has why the bound is the default.
 
 Whole numbers: `Byte`, `Short` and `Int` get their Kotlin range by default, combined with any `@LbRange`. With `Short` bounds instead, the string-and-four-numbers form comes to 2,607 bytes, and with `Byte` bounds to 1,087. A `Long` gets only its `@LbRange`: its type's bounds are int64's limits, which llama.cpp treats as no limit, since its integer rule already stops at 16 digits. Twelve `Int` fields and a list of `{x, y}` pairs went from 1,175 to 31,612 bytes. The harness linked the host's `libllama-common` and `libllama`, fed bound and unbound documents token by token through upstream's `json_schema_to_grammar` and grammar sampler, and was not kept. [The full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f158) has the rest.
 

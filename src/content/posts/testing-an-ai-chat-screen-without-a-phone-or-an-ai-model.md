@@ -2,6 +2,7 @@
 title: Testing an AI chat screen without a phone or an AI model
 description: To check a chat screen that talks to an AI model, an app's tests needed a real phone and a downloaded model. A scripted stand-in for the model lets the same checks run on a developer's computer.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: note
 tags: [testing, Android, Llama Bro]
 sources:
@@ -13,34 +14,38 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, and its main part is a library: ready-made code a developer puts inside their own app. A chat screen built on it shows what you type, shows the answer as it arrives, and handles the awkward moments, such as the conversation running out of room: a model can only hold so much of a chat at once, and a long one fills it. Those awkward moments are where a screen breaks, so a developer wants automatic tests for them. I found that the app's tests could not run without a real phone and a real model file.
+[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, and its main part is a library: ready-made code a developer puts inside their own app. A chat screen built on it shows what you type, shows the answer as it arrives, and handles the awkward moments, such as the conversation running out of room: a model can only hold so much of a chat at once, and a long one fills it. Those awkward moments are where a screen breaks. So a developer wants automatic tests for them: small programs that use the screen and check that it does the right thing, without a person tapping through it. I found that those tests could not run without a real phone and a real, downloaded AI model.
 
 ## Why they could not
 
-The parts of the library that a chat screen talks to are locked on purpose. [An app's own test code cannot create them](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f39), so the only way to run the screen was to load a real model on a real phone.
+An app gets its model and its conversation from the library, as ready-made pieces. Only the library itself can make those pieces. That is on purpose, and the reason is further down. But it means [a test cannot make a pretend one of its own](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f39) to hand to the screen. The only way to get the real pieces was to start a real model on a real phone.
 
 ## What I did instead
 
-I added a small separate piece for tests, [described in one line in the README](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/README.md#testing): a scripted engine behind the real library. The engine is the part that would normally run the model; the scripted one runs no model and simply gives the answers a test has written for it. The test says what the model will answer, and everything else runs as it does in the app. [The decision record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d27) says why it is built this way. The real conversation code runs on top of the fake engine, so the test checks that code, not a copy of it. And the library's own classes stay locked, which means I can add to them later without breaking anybody's app.
+Inside the library there is one part that actually runs the model, which I call the engine. Everything else in the library, such as the code that keeps track of a conversation, passes its work to the engine and gets answers back.
+
+So I added a small separate kit for tests, [described in one line on the project's front page](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/README.md#testing). It swaps the real engine for a stand-in. The stand-in runs no model. It simply gives back the answers a test has written for it in advance, like an actor reading from a script. The test says what the model will answer, and everything else runs as it does in the app.
+
+[My note of that decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d27) gives two reasons for building it this way. The library's real conversation code runs on top of the stand-in, so a test checks that code, not a copy of it. And the library's own pieces stay locked, so that only the library can make them. That is what lets me add to them later without breaking anybody's app.
 
 ## What eight tests cover
 
-I wrote [eight tests for it](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f54), recorded on 2026-11-05. Between them they check:
+I wrote [eight tests for the kit](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f54). As they stood on 2026-11-05, between them they check:
 
-- a screen that gets a plain text reply
-- the model asking the app to run a piece of the app's own code, and the app running it
-- the conversation running out of room, being summarised, and carrying on, which took 6 chat requests in all, the summary among them
-- the order in which things happen
-- a request for a complete answer failing when the model is cut off before it finishes
-- a question nobody scripted an answer for, which fails with the message "no reply scripted"
-- the size of the conversation's room
-- reading the details a model sends back when it asks for something, including ones nested inside others
+- a screen that gets a plain text answer.
+- a model that asks for help. An app can let a model ask it to run a piece of the app's own code, called a tool, and use the result. The test checks that the app runs it.
+- a conversation that runs out of room. The library has the model write a short summary of the chat so far, and the chat carries on from that. Each time the app sends something to the model and gets something back counts as one request, and this case took 6 requests, the one for the summary among them.
+- the order in which the library tells the screen what is happening during an answer.
+- asking for an answer in one piece, rather than watching it arrive bit by bit. The test checks that this gives an error when the model is cut off before it has finished.
+- a question nobody wrote an answer for. It fails with the message "no reply scripted".
+- how much room the conversation says it has.
+- the details that come with a model's request for a tool. They are written in a fixed format, and some of them have lists or groups of further details inside them. The test checks that all of it is read correctly.
 
-None of these needs a phone or a model file.
+None of these needs a phone or a downloaded model.
 
 ## What this does not cover
 
-A scripted answer is only what I scripted. These tests show that the screen and the conversation code behave when the model says a given thing. They say nothing about what a real model says, or how fast it says it. That still takes a phone.
+A scripted answer is only what I scripted. These tests show that the screen and the library's conversation code behave when the model says a given thing. They say nothing about what a real model says, or how fast it says it. That still takes a phone.
 
 ## The details, for engineers
 

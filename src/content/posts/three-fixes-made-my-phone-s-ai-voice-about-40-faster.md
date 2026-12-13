@@ -1,7 +1,8 @@
 ---
 title: Three fixes made my phone's AI voice about 40% faster
-description: Llama Bro can make an AI model speak out loud on a phone. Timing each tiny slice of speech found three hidden delays on the phone's AI chip, and removing them took speech from 1.7 times playback speed to between 2.3 and 2.4. It cost more heat, not more battery.
+description: Llama Bro can make an AI model speak out loud on a phone. Putting a stopwatch on each tiny slice of speech found three hidden delays on the phone's AI chip, and removing them took speech from 1.7 times playback speed to between 2.3 and 2.4. It cost more heat, not more battery.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: breakdown
 tags: [voice, NPU, benchmarking]
 sources:
@@ -25,20 +26,20 @@ asides: []
 
 [Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. One thing a model can do there is speak: you give it some text and the phone says it aloud. This post is about how fast the phone can do that, and why the first version that used the phone's AI chip was slower than it should have been.
 
-Speed here is measured against playback. A speed of 1 means that making one second of speech takes one second. If it is below 1, the phone cannot keep up with its own voice. The split setup I started from managed 1.68. With three fixes, the AI chip on its own managed 2.31 in the build I used for timing and 2.40 with the phone's real tools, on the same phone. That is 38% to 43% faster, about 40%.
+Speed here is measured against playback. A speed of 1 means that making one second of speech takes one second. If it is below 1, the phone cannot keep up with its own voice. The setup I started from split the work: the phone's AI chip did the main part and its main processor did the rest. It managed 1.68. With three fixes, the AI chip on its own managed 2.31 in a special test version of the software I made for timing, and 2.40 with the regular version, on the same phone. That is 38% to 43% faster, about 40%.
 
 ## The short version
 
-- A phone has a main processor and a separate chip built for AI, called the NPU. Moving all of the speech onto the AI chip should have been the fast way. At first it was slower than splitting the work.
+- A phone has a main processor and a separate chip built for AI. Moving all of the speech onto the AI chip should have been the fast way. At first it was slower than splitting the work.
 - Timing each tiny slice of speech found three causes: one step the AI chip could not do, so the work kept hopping to the main processor and back; the main processor falling asleep between jobs and then running 3 to 4 times slower; and a piece of work done for every slice and then thrown away.
 - Fixing all three made the AI chip alone about 40% faster than the split, and the 19.8 seconds of speech took a little over 8 seconds to make instead of about 12.
 - The fastest setting costs heat, not battery: the AI chip ran at 90 °C instead of 79 °C. One phone, one sentence, one voice.
 
 ## What was measured
 
-The model is LFM3-Omni-2B, a small one from a company called Liquid AI that can both listen and speak. I gave it one 55-word text and a fixed random seed (a number that makes the model give the same answer every time), so every run produced the same 19.8 seconds of speech. All of this is on a OnePlus 13. Between runs I let the phone cool, so that a hot phone slowing itself down would not spoil a result.
+The model is LFM3-Omni-2B, a small one from a company called Liquid AI that can both listen and speak. I gave it one 55-word text and a fixed random seed (a number that makes the model give the same answer every time), so every run produced the same 19.8 seconds of speech. All of this is on a OnePlus 13 phone. Between runs I let the phone cool, so that a hot phone slowing itself down would not spoil a result.
 
-The model makes speech in slices of 80 milliseconds. For each slice it does a few jobs in a row. The biggest decides the next piece of the sound. A second stage, which the model calls the depthformer, adds detail to it. A third turns the result into real audio. To find where the time went, I added a stopwatch around each job, per slice.
+The model makes speech in slices of 80 milliseconds, less than a tenth of a second each. For each slice it does a few jobs in a row. The biggest, the main job, decides roughly what the next piece of sound should be. A second, smaller part of the model fills in the finer detail of that sound; it goes by the name depthformer, and I will use that name below. A third turns the result into real audio you can play. To find where the time went, I added a stopwatch around each job, per slice.
 
 I tried the obvious thing first: put everything on the AI chip. It ran at 1.34 times playback speed. The split, where the AI chip does the main job and the phone's main processor does the rest, was already at 1.68. The "faster" setup was slower.
 
@@ -58,29 +59,29 @@ bars:
 
 ## Cause one: a step the AI chip cannot do
 
-In the depthformer, one small step writes out a list of position numbers. The AI chip has no way to do that step. So in every pass, the work went to the AI chip, stopped, went over to the main processor for this one step, and came back. That is a round trip, and the speech needed several of them for every slice.
+In the depthformer, one small step writes out a simple numbered list, 0, 1, 2 and so on up to 11, which the next steps use to keep the items they work on in order. The AI chip has no way to do that step. So in every pass, the work went to the AI chip, stopped, went over to the main processor for this one step, and came back. That is a round trip, and the speech needed several of them for every slice.
 
-The fix was to stop asking the chip to make the list. I hand it the list ready-made, as an input. I also changed how another table of numbers is read, so that every step that uses it can stay on the chip. The result is that nothing in the speech work runs on the main processor any more.
+The fix was to stop asking the chip to make the list. I hand it the list ready-made, as an input. The depthformer also looks up values in a table of numbers it carries, and I changed the way it does that lookup so that it can stay on the chip too. The result is that nothing in the speech work runs on the main processor any more.
 
 The depthformer's time per slice fell from 30.3 to 15.8 milliseconds. That is faster than the main processor does it alone, at 19.3. An earlier attempt at the same problem could not get there: part of its work still had to run on the main processor, so the hop stayed.
 
 ## Cause two: the main processor falls asleep
 
-This one I did not expect. With all the heavy work on the AI chip, the main processor spends most of its time waiting for the chip to answer. Phones save power by letting a processor that is not busy rest. And what the main processor still has to do around each wait then ran 3 to 4 times slower. Choosing the next sound, setting up the next job and the audio step all got slower, even though they had not changed.
+This one I did not expect. With all the heavy work on the AI chip, the main processor spends most of its time waiting for the chip to answer. Phones save power by letting a processor that is not busy rest. The cost showed up in the small jobs the main processor still has to do around each wait: they ran 3 to 4 times slower. Choosing the next sound, setting up the next job and the audio step all got slower, even though they had not changed.
 
-The fix is a setting in llama.cpp, the free, open-source program that does the work of running the model, which Llama Bro is built on. It is called polling. Instead of sleeping until the chip answers, the main processor keeps asking it, over and over, and so never goes idle. That took the speed from 1.55 to 2.04 times playback.
+The fix is a setting in llama.cpp, the free, open-source program that does the work of running the model, which Llama Bro is built on. It is called polling. Instead of sleeping until the chip answers, the main processor keeps asking it whether it is done, over and over, and so never goes idle. That took the speed from 1.55 to 2.04 times playback.
 
-I tried gentler versions: check, nap for a very short time, check again. They did much less, between 1.80 and 1.87 times, against 2.34 for plain polling in that test. Even a nap of 50 microseconds, a fraction of the time an eye takes to blink, left the following work slow. So what helps is that the processor never goes idle, not that it wakes sooner. Why exactly, I did not prove. My best guess is the deep sleep states a processor drops into. A clock-speed explanation did not hold up when I measured the clock directly.
+I tried gentler versions: check, nap for a very short time, check again. They did much less, between 1.80 and 1.87 times, against 2.34 for plain polling in that test. Even a nap of 50 microseconds, a fraction of the time an eye takes to blink, left the following work slow. So what helps is that the processor never goes idle, not that it wakes sooner. Why exactly, I did not prove. My best guess is the deeper kinds of sleep a processor drops into when it has nothing to do. The other obvious suspect was that a rested processor simply runs at a lower speed for a while. I measured its speed directly, and the difference was too small to explain it.
 
 ## Cause three: work done and thrown away
 
-At the end of the model's main job, there is a step that picks the next word of text. It is a big step. While the phone is speaking, though, only the sound matters: the text it picks is ignored. Every slice of speech did that work and discarded it.
+This model can write text as well as speak, so its main job ends with a step that picks the next word of text. It is a big step. When the phone is only speaking, though, only the sound matters, and the word it picks goes unused. Every slice of speech did that work and threw it away.
 
-Skipping it saved 4.1 milliseconds per slice, and the audio did not change at all, to the last byte. Later, when I moved the project to a newer version of llama.cpp, the same skip saved 4.5 milliseconds per slice, and again the audio came out identical.
+Skipping it saved 4.1 milliseconds per slice, and the audio did not change at all: the sound file came out exactly the same, down to the last byte. Later, when I moved the project to a newer version of llama.cpp, the same skip saved 4.5 milliseconds per slice, and again the audio came out identical.
 
 ## Putting them together
 
-With all three, speech ran at 2.31 times playback, and 2.36 to 2.38 with one more small switch, which makes the AI chip's sums slightly different, so the sound is no longer identical byte for byte to the version without it. The AI chip's sound was never identical to the split's either, because the two chips do their sums differently. I listened to all three and could not hear a loss. That was one text, one voice and one take of each, so read it as no loss, not as an improvement.
+With all three, speech ran at 2.31 times playback, and 2.36 to 2.38 with one more setting turned on, which does one of the model's calculations a different way. It makes the AI chip's sums slightly different, so the sound is no longer identical byte for byte to the version without it. The AI chip's sound was never identical to the split's either, because the two chips do their sums differently. I listened to all three and could not hear a loss. That was one text, one voice and one take of each, so read it as no loss, not as an improvement.
 
 For that 19.8-second clip, that is a little over 8 seconds of waiting instead of about 12.
 
@@ -99,15 +100,15 @@ parts:
 
 ## What it costs
 
-Polling is the part with a price. While the main processor keeps asking, it never rests. Over 210 seconds of speech on battery, the polling setup drew 4.44 watts, against 3.50 without. But it finished sooner, so the energy for each second of speech came out the same: 1.74 joules above the phone's idle draw, against 1.73. The split setup, with the thrown-away work also skipped, used 2.28 joules for each second of speech, so the AI chip with polling used about 24% less.
+Polling is the part with a price. While the main processor keeps asking, it never rests. Over 210 seconds of speech on battery, the polling setup drew 4.44 watts, against 3.50 without. Watts say how fast the phone is using up its battery at a given moment. But it finished sooner, so the total energy for each second of speech came out the same. Energy is counted in joules, and one watt is one joule every second. Over and above what the phone uses when it is doing nothing, each second of speech took 1.74 joules with polling, against 1.73 without. The split setup, with the thrown-away work also skipped, used 2.28 joules for each second of speech, so the AI chip with polling used about 24% less.
 
-What it does cost is heat. The AI chip reached 90 °C with polling and 79 °C without. Neither run slowed itself down because of the heat. Those are single runs on one phone, and differences under about 10% are inside the noise. Polling also made normal text chat 4% to 7% faster, which is the one piece of this that is useful today.
+What it does cost is heat. The AI chip reached 90 °C with polling and 79 °C without. Neither run slowed itself down because of the heat. Those are single runs on one phone, so a difference under about 10% could just be the normal wobble between one run and the next. Polling also made normal text chat 4% to 7% faster, which is the one piece of this that is useful today.
 
 ## What I have not shipped
 
-I want to be plain about this. These were measurements of speech output that an app cannot use yet. For chat, the only thing the SDK currently ships, polling gave a small speed-up and a hotter chip, and I had not measured its energy for chat. So I put polling back to off, as llama.cpp has it, and moved my speech changes to llama.cpp to a side branch, to be picked up when the voice feature is built into the app ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d90)).
+I want to be plain about this. These were measurements of speech output that an app cannot use yet. Chat is the only thing Llama Bro's kit for other apps currently offers, and for chat polling gave a small speed-up and a hotter chip, and I had not measured its energy for chat. So I set polling back to off, which is how llama.cpp comes out of the box, and set my speech changes to llama.cpp aside in a separate copy of the code, kept apart from the main version, to be picked up when the voice feature is built into the app ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d90)).
 
-Everything also ran from a program started from a shell, which gets every processor core and no limits. An app on the phone is scheduled differently, in the foreground and the background, and I have not measured that. Android has its own hints for keeping a core awake that an app can use, and I would try those next.
+All of these tests also ran as a bare program that I started by typing a command, not as an app. A program started that way may use every part of the main processor, with no limits. An app is treated differently by the phone, depending on whether it is on screen or running in the background, and I have not measured that. Android offers apps their own ways to ask for the processor to be kept awake, and I would try those next.
 
 ## The details, for engineers
 

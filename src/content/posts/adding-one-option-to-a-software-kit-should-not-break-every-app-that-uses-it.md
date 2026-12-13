@@ -1,7 +1,8 @@
 ---
 title: Adding one option to a software kit should not break every app that uses it
-description: A phone app asks an AI model a question by filling in a form. Mine had 11 settings and the engine underneath accepts 69. I built the form so that adding the other ones cannot break apps that already exist.
+description: Apps that use my AI kit ask a model a question by filling in a form that lives in their code, and its settings shape the answer. My form had 11 settings; the program underneath takes 69 items. I rebuilt the form so that adding the rest cannot break apps already made with it.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: opinion
 tags: [methodology, Llama Bro]
 sources:
@@ -13,42 +14,58 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. Part of it is a kit that other developers put inside their own apps, so that their app can talk to a model. My claim in this post is about any such kit: the forms an app fills in to ask for something should be built so that the kit can add options later without breaking the apps already out there.
+[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. Part of it is a kit for other developers: ready-made code they put inside their own apps, so that their app can ask an AI model a question without them writing that part themselves. My claim in this post is about any kit like that. When an app uses the kit, it fills in a form to say what it wants. That form should be built so that the kit can add options later without breaking the apps that already use it.
 
 ## The form that was about to break
 
-To ask a model a question, an app fills in a form. The form holds the question, and a set of settings that steer how the model words its answer, such as how adventurous it is allowed to be. Developers call those sampling settings. My form had 11 of them.
+Nobody sees this form on screen. It lives in the app's code. To ask a model a question, the app fills it in: the question goes in one blank, and settings go in the others. The settings shape how the model words its answer, such as how adventurous it is allowed to be when it picks its next word. My form had 11 of them.
 
-Underneath the kit is llama-server, a ready-made program from the makers of llama.cpp, the free engine that runs the model. Its list of things you can ask for has 69 fields in use (a 70th is written into its code but switched off), and about 30 of them are sampling settings. I had typed in 11. The other ones were going to come, which meant the form was going to grow.
+Under the kit is a program called llama-server. It comes from the makers of llama.cpp, the free, open-source program that does the work of running the model. llama-server can take 69 different items with each question, and about 30 of them are settings of this kind. So more settings were going to be added to my form.
 
-I wrote the form as a plain Kotlin data class, which is the ordinary way to do it in that language: a fixed list of blanks, in a fixed order. That is a trap, and nothing warns you about it. Adding one blank changes the shape of the form. An app that was built against the old kit and is then run with the new kit looks for the old shape and fails while it runs, not while it is being built. This part of my finding comes from reading the code, not from watching an app crash, and I also found that [nothing in the project would have caught it](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f37).
+I had written the form in the most ordinary way for the programming language I use: as a fixed list of blanks, in a fixed order. That is a trap, and nothing warns you about it. An app's code is written to match that exact list. Give it a kit whose form has one more blank, and the two no longer match. The app does not find out when its developer is putting it together. It finds out later, while someone is using it, and stops with an error. I found this by reading the code, not by watching an app fail, and I also found that [nothing in the project would have caught it](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f37).
 
 ## What I did instead
 
-I changed the forms that will grow so that an app names only the blanks it wants to fill, and the kit fills in the rest. Developers call this a builder. This is from the kit's guide:
+I changed the forms that will grow. Now an app names only the blanks it wants to fill. The rest are left out of the question, so the model's recommended settings and llama-server's own defaults are used. Because an app no longer has to match the whole list, a new blank cannot upset it. Small forms that will never grow stayed as they were.
 
-```kotlin
-chat.send("…") { sampling { temperature = 0f } }   // this send only
-```
+Three things made me trust the change.
 
-Because an app never fills in the whole form in order, a new blank cannot shift anything the app already does. Small forms that will never grow stayed as they were.
+- **Old questions go out exactly as before.** Before the change, I saved nine complete questions exactly as the old code sent them. The new code sends the same nine, to the last character, apart from one small change I made on purpose and wrote down.
+- **Nothing is left out.** I added 20 more settings, so the form now has 31. A few more items have their own blank or are filled in by the kit itself, and the other 31 that llama-server takes can still be sent, through a catch-all slot. If a new version of llama-server adds an item, an automatic test fails, so the new item cannot be forgotten ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f46)).
+- **The new settings do what they should.** An AI model makes some of its word choices at random, so the same question can get two different answers. A number called a seed fixes those choices, so the same question gets the same answer every time. With a seed set, I sent five questions that used the new settings, both through the kit and straight to llama-server. Every answer matched.
 
-Two things made me trust it. First, before the change I recorded nine complete requests exactly as the old code sent them, covering every setting the old form had. The new code sends the same nine, byte for byte, with one deliberate difference that I wrote down. Second, I then added 20 more settings, which makes 31. Those 31 and seven more fields, such as the words that tell the model to stop, now have their own blank or are filled in by the kit itself. The other 31 of the server's 69 can still be sent through a catch-all slot, each with its reason written down, and a test fails whenever the server adds a new field, so none of them is forgotten ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f46)). I also ran five new requests, each using a few of the new settings, with the model's random choices pinned so the same request always gives the same answer, against both the kit and the real llama-server. Every answer matched.
+## A check that fails when anyone changes the form
 
-## A check that fails when anyone changes the shape
+A rule that depends on remembering is not a rule. So before each new version of the kit is made, an automatic check now writes down everything in the kit that an app can use, and compares that list with the last one a person approved. If something changed that nobody chose, the new version is not made.
 
-A rule that depends on remembering is not a rule. So I wanted the build to fail whenever the parts of the kit that apps can call change without a person choosing that. Two tools exist for this: one built into Kotlin 2.3.10, and the Binary Compatibility Validator, version 0.18.1. Both write down every part of the kit an app can call and compare that list with the last one that was approved.
-
-Neither worked on my kit. Android's build tool, in its ninth version, now includes Kotlin support itself, so it no longer switches on the add-on, called a plugin, that both tools look for. Kotlin's own tool cannot find the switch it needs and stops with an error. The other one loads and quietly does nothing. I got the second one working by wiring its steps by hand into the build. To prove it could fail, I added one new public function and the check stopped the build. The list it keeps has 72 building blocks an app can reach, which developers call public classes ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f45)). A deliberate change is now one command and a reviewed difference committed beside the code.
-
-The same check showed a second, smaller trap. Every form has a piece of code that creates it, called a constructor. Marking that piece private, to hide it from apps, made Kotlin's compiler (the tool that turns code into a working program) quietly add a public one anyway. Marking it internal, which means visible inside the kit only, does not, so the list now shows only what an app can really use.
+Two free tools already do this. Neither worked on my kit, because of a change in a newer version of Android's tools for making apps. One of them stopped with an error. The other quietly did nothing. I got that second one working by connecting it up by hand. To prove it could fail, I added one new thing for apps to use, and the check refused to make the kit ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f45)). Now, when I mean to change the list, it takes one command, and the new list is reviewed and saved next to the code.
 
 ## The strongest objection
 
-This costs more. Builders are more code to write than a data class, and the hand-wired check is a workaround that I will drop once Kotlin's own tool supports the new Android build. It also only protects the kit as it stands: a check on the shape of the forms says nothing about whether a changed setting behaves the same.
+This costs more. Forms built this way take more code to write than the plain fixed list, and my hand-made connection is a stopgap that I will drop once the tool that stopped with an error works with Android's newer tools. It also only protects the shape of the form: it says nothing about whether a setting still behaves the same after it changes.
 
-I accept all of that, and I do not apply it to every type. Where a type is small and will not grow, I kept the plain data class. The rule is for the forms you already know will gain options, because those are the ones where the cost arrives later and lands on someone else's app.
+I accept all of that, and I do not apply it to every form. Where a form is small and will not grow, I kept the plain fixed list. The rule is for the forms you already know will gain options, because those are the ones where the cost arrives later and lands on someone else's app.
 
 ## What I tested and what I did not
 
-One kit, one set of forms, checked against one version of llama-server. I did not build an old app and watch it fail against a new kit. The claim that it would is from how the code changes shape, and from the finding that no check in the project would have raised it. I think that is enough to build the check first. If a kit of yours has a form with 11 blanks and a server with 69, it is worth doing before you add the twelfth.
+One kit, one set of forms, checked against one version of llama-server. I did not make an old app and watch it fail with a new kit. The claim that it would comes from how the code works, and from the finding that nothing in the project would have caught it. I think that is enough to build the check first. If your kit has a form with 11 blanks and the program under it takes 69 items, it is worth doing before you add the twelfth.
+
+## The details, for engineers
+
+Everything above is the whole argument. This section is the exact names and versions, for anyone who wants to check the work or do the same.
+
+- **The fixed list.** The forms were Kotlin `data class`es, such as `ChatRequest` and `Sampling`. Adding a property changes the constructor, `copy()` and `componentN()` signatures, so code compiled against the old version fails at run time. `Sampling` had 11 fields.
+- **llama-server's fields.** Its completion schema has 70 `add` calls, one of them commented out (`t_max_prompt_ms`), so 69 live fields. About 30 are sampling settings, the settings that steer how the model picks each next piece of a word.
+- **The builder.** Types that will grow are now built through a builder, a block where you set only what you need. This is from the kit's guide:
+
+  ```kotlin
+  chat.send("…") { sampling { temperature = 0f } }   // this send only
+  ```
+
+  `ChatRequest`, `Sampling`, `Reasoning` and `LlamaBroConfig` are built with `X { }` and changed with `copy { }`. Small value types that will not grow may stay data classes.
+- **Where the 69 fields went.** Typed now: 31 in `Sampling` (the old 11 plus 20), plus `stop` and three reasoning fields. Three more, `stream`, `stream_options` and `return_progress`, are set by the SDK itself. The other 31 are reachable only through `extra`, each with its reason in the test `everySchemaSamplingFieldMapped`, which fails on an upgrade that adds a field.
+- **The nine requests.** Recorded from the old code and reproduced byte for byte by the builders. The one deliberate difference: `extra` with a nested `chat_template_kwargs` now keeps `enable_thinking`.
+- **The five seeded requests.** DRY with XTC, Mirostat 2, typical-p with dynamic temperature, top-n-sigma and min-keep, adaptive-p, and logit bias with ignore EOS. Each gave identical output through the kit's C API and through upstream `llama-server`.
+- **The two tools.** Kotlin Gradle Plugin 2.3.10's own ABI validation, and the Binary Compatibility Validator (BCV) 0.18.1. With AGP 9's built-in Kotlin, the build applies `com.android.library` only, not `org.jetbrains.kotlin.android`. KGP's `kotlin` extension then never gets `abiValidation` (`Unresolved reference 'abiValidation'`), and BCV, which only configures itself on the `kotlin.android`, `.jvm` or `.multiplatform` plugins, adds no tasks.
+- **The hand wiring.** BCV's `KotlinApiBuildTask` is fed the release variant's class directories through AGP's variant API, plus `KotlinApiCompareTask`. The API dump lists 72 public classes. Adding `public fun mutationProbe()` failed `apiCheck`. A reviewed change is `./gradlew -p sdk :llamabro:apiDump`, committed with the code. When KGP's validation supports AGP's built-in Kotlin, I switch to it and drop the wiring.
+- **The constructor trap.** A `private constructor` called from a nested `Builder` makes the compiler emit a public synthetic accessor constructor, which BCV lists. An `internal constructor` does not, so public classes use `internal`.

@@ -1,7 +1,8 @@
 ---
 title: Telling the AI where a voice note is saved, instead of handing it the whole recording, halved the wait
-description: In a Llama Bro chat holding three voice notes, each new typed message took 192 to 200 ms before the answer could begin. Pointing the model at the saved recordings cut that to 93 or 94 ms, and a cleverer fix gained nothing measurable.
+description: In a Llama Bro chat holding three voice notes, each new typed message waited 192 to 200 milliseconds, about a fifth of a second, before the answer could begin. Telling the program where the recordings were saved cut that to 93 or 94 milliseconds, and a cleverer fix gained nothing measurable.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: note
 tags: [voice, llama.cpp, Llama Bro]
 sources:
@@ -13,44 +14,48 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is like LM Studio for your phone: you run an AI model on the phone itself, with nothing sent to a server. You can talk to it with voice notes as well as typing. This post is about a small wait in that chat, and the simple change that halved it.
+[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. You can chat with a model by typing, and you can also give it voice notes. This post is about a small wait in that chat, and the simple change that halved it.
 
 ## The wait
 
-Inside the app, Llama Bro passes each message to llama.cpp, the free, open-source program that does the work of running the model. The part of llama.cpp that takes those messages is called its server, and it runs on the phone too. Each time you add a message, the whole chat so far is sent to it again, voice notes included.
+Inside the app, Llama Bro hands each message to llama.cpp, a free, open-source program that does the work of running the model. It runs on the phone too. Each time you add a message, the app sends llama.cpp the whole chat so far again, voice notes included.
 
-I tested a chat holding three voice notes, 2.3 MB of sound in all, with the model running on the phone's AI chip. Then I typed one more message and timed how long it took for the model to read it and produce the first piece of its answer.
+I tested a chat holding three voice notes, 2.3 megabytes of sound in all (a megabyte is the unit a file's size is measured in). The model was running on the phone's AI chip, the one built for this kind of work. Then I typed one more message and timed how long it took for the model to read it and produce the first piece of its answer.
 
-The recordings were being packed into each request as text. The packing is called base64: it writes a file's contents out as a long string of letters and digits, so a recording can travel inside a message made of text. Packed that way, the turn took 192 to 200 ms, or about a fifth of a second.
+The app was sending the recordings as text. A recording is not text, so it has to be packed first. The packing is called base64: it writes a file's contents out as a long string of letters and digits, so a recording can travel inside a message made of text. Packed that way, the wait was 192 to 200 milliseconds (thousandths of a second), or about a fifth of a second.
 
 ## The change
 
-Instead of packing the recording, I told the server where the file is saved on the phone, and it read the file itself. The same turn took 93 to 94 ms. That is about half, and about 100 ms saved on every typed message in a chat with three voice notes.
+Instead of packing each recording, the app told llama.cpp where the file is saved on the phone, and llama.cpp opened the file itself. The same wait was 93 to 94 milliseconds. That is about half, and about 100 milliseconds saved on every typed message in a chat with three voice notes.
 
-It needed no change to llama.cpp. Its server already knows how to read a file it is pointed to.
+It needed no change to llama.cpp. It already knows how to open a file it is pointed to.
 
 ## The cleverer fix that was not worth it
 
-I also tried a patch, a small change of my own to llama.cpp's code, that hands the recording over straight from the app's memory, with no file and no packing. It took 80 to 93 ms. That is at most about 10 ms better, which is inside the spread between my own three rounds of the test. I had decided before the test to keep the patch only if it clearly beat llama.cpp's own way, and it did not, so I dropped it.
+The app already holds each recording in its own memory. So I also tried a patch, a small change of my own to llama.cpp's code, that passes the recording straight across from there: no saved file to open, and no packing into text. It took 80 to 93 milliseconds.
+
+I ran the whole test three times over, and the results moved a little from one time to the next. The patch was at most about 10 milliseconds better than the saved-file way, which is no more than that movement. I had decided before the test to keep the patch only if it clearly beat llama.cpp's own way, and it did not, so I dropped it.
 
 ```sketch
 kind: bars
-alt: A text turn after three voice notes took 192 ms with the recordings packed as text, 94 ms when sent as a saved file, and 93 ms with the research patch.
-caption: Median of five repeats in the second of three rounds, on the phone's AI chip.
+alt: A typed message after three voice notes waited 192 milliseconds with the recordings packed as text, 94 milliseconds when llama.cpp opened the saved files, and 93 milliseconds with my own patch.
+caption: In each of the three times I ran the test, I timed the same message five times. These are the middle values from the second time, on the phone's AI chip.
 unit: ms
 bars:
   - { label: Packed as text, value: 192, tone: soft }
   - { label: Saved file, value: 94, tone: warm }
-  - { label: Research patch, value: 93, tone: soft }
+  - { label: My patch, value: 93, tone: soft }
 ```
 
 ## What did not change
 
-The model's own reading of the new message took 40 ms in every case. About 45 ms of what is left is the server opening each recording again on every turn, to check the chat against the copy of it that it saved last time. Neither version changes that. How that saved copy works, and a bigger fix to it, is in [an earlier post](/blog/why-every-new-message-made-the-phone-listen-to-the-last-voice-note-again/).
+Inside each of those waits, 40 milliseconds was the model itself reading the new message, the same in every case. One part of the rest did not change either.
 
-The first request, when the model listens to all three recordings for the first time, took 3.6 to 4.6 s in all three versions.
+llama.cpp keeps the work it did on the earlier part of the chat, so it does not have to do it all again for each new message. To make sure that earlier part has not changed, it opens each of the three recordings again on every turn, and that takes about 45 milliseconds. None of the three ways changes that. How that kept work goes wrong, and a bigger fix to it, is in [an earlier post](/blog/why-every-new-message-made-the-phone-listen-to-the-last-voice-note-again/).
 
-I measured one phone, one model and three voice notes of between 22.9 and 26.7 seconds each. I did not measure chats with more or fewer voice notes, so the 100 ms holds for this chat only.
+All of the above is about typed messages sent after the voice notes. The very first time the chat is sent, the model has to listen to all three recordings, and that took 3.6 to 4.6 seconds whichever of the three ways was used.
+
+I measured one phone, one model and three voice notes of between 22.9 and 26.7 seconds each. I did not measure chats with more or fewer voice notes, so the 100 milliseconds holds for this chat only.
 
 The measurements are in [the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f157), and the change Llama Bro made is in [the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d87).
 

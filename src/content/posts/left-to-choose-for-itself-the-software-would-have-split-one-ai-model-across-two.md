@@ -1,7 +1,8 @@
 ---
 title: Left to choose for itself, the software would have split one AI model across two chips
-description: A phone has several chips that can run an AI model, and Llama Bro can use any of them. The software underneath would, by default, have shared one model between two of them without being asked. Why Llama Bro now always names the chip itself.
+description: A phone has several chips that can run an AI model, and Llama Bro can use any of them. The program underneath would, by default, have shared one model between two of those chips without being asked. Why Llama Bro now always tells it which one chip to use.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: breakdown
 tags: [NPU, GPU, llama.cpp, Llama Bro]
 sources:
@@ -16,18 +17,18 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. It is like LM Studio, for your phone: a ready-made app you can install and chat with, and a Kotlin library, the SDK, that puts the same thing inside any other Android app.
+[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. It is two things: an app you can install and chat with, and a kit that other people's apps can build in to do the same.
 
-A phone can run a model on any of three chips. The main chip, the CPU, does everything. The graphics chip, the GPU, draws the screen and is good at doing many small sums at once. The AI chip, the NPU, is built for running AI models, and on the phone I test on it is the fastest of the three. Llama Bro can use all of them, and which one it picks decides how quickly the model answers.
+A phone has three chips that can run an AI model. The main processor does everything. The graphics chip draws the screen and is good at doing many small sums at once. The phone's AI chip is built for running AI models, and on the phone I test on it is the fastest of the three. Llama Bro can use all of them, and which one it picks decides how quickly the model answers.
 
-This post is about a choice I nearly left to someone else's software. I read its code and found that, with two of those chips available, it would have split one model in two and given each chip a share, without anyone asking. I also found that it goes looking for chips on its own, in places I had not told it to look. Both are why the SDK now always says which chip to use.
+This post is about a choice I nearly left to someone else's software. I read its code and found that, on a phone where it could use two of those chips, it would have split one model in two and given each chip a share, without anyone asking. I also found that it goes looking for chips on its own, in places I had not told it to look. Both are why Llama Bro now always says which chip to use.
 
 ## The short version
 
-- The program that actually runs the model, llama.cpp, looks for chips by itself and, by default, uses every graphics-type chip it finds.
-- It counts the AI chip as a graphics-type chip. So on a phone where an app carries support for both, it would split one model across the two.
-- Separately, its own search for chips can also load a file named by a setting, and in one of my tests that made the SDK see two main chips instead of one.
-- So Llama Bro never leaves it to chance. It always names one chip, and the model runs there. If that chip does not work, the SDK tries the next, and writes down why.
+- The program that actually runs the model looks for chips by itself and, unless told otherwise, uses every chip that calls itself a graphics chip.
+- The phone's AI chip calls itself a graphics chip too. So in an app that carries support for both, it would have split one model between the AI chip and the real graphics chip.
+- It can also pick up extra chip support from outside the app. In one of my tests that made Llama Bro see the main processor twice.
+- So Llama Bro never leaves it to chance. It always names one chip, and the model runs there. If that chip does not work, it tries the next, and writes down why.
 
 ## Why this matters
 
@@ -37,39 +38,41 @@ Nobody chose that on purpose here. And the chips do not fail alike: the graphics
 
 So I wanted one model on one chip, chosen on purpose, and a record of why.
 
-## What llama.cpp does when nobody says
+## What the program does when nobody says
 
-llama.cpp is a free, open-source program that does the work of running the model. Llama Bro is built on it, and most of its speed is llama.cpp's.
+The program in question is llama.cpp, a free, open-source program that does the work of running the model. Llama Bro is built on it, and most of its speed is llama.cpp's.
 
-When llama.cpp loads a model and is not told where to run it, it asks every chip it knows about what kind of chip it is. It then uses all the ones that say they are a graphics chip. It skips only duplicates of the same chip, and it takes a graphics chip built into the main processor from only one backend.
+llama.cpp does not talk to every chip in the same way. For each kind of chip it needs a separate piece of code, called its support for that chip. An app adds the support for each chip it wants to use.
 
-Two of the chips Llama Bro supports both answer "graphics chip". One is the real graphics chip, the Adreno, using a method called OpenCL. The other is the AI chip, which llama.cpp reaches through a part called the Hexagon backend. A backend is the part of llama.cpp that knows how to talk to one kind of chip. The AI chip is not a graphics chip, but the Hexagon backend reports it as one, and llama.cpp takes it at its word ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f32)).
+When llama.cpp starts a model and is not told where to run it, it asks each chip it has support for what kind of chip it is. Then it uses every one that answers "graphics chip".
 
-So with both backends added to an app, llama.cpp's default would put some of the model's layers on the AI chip and some on the graphics chip.
+The real graphics chip answers "graphics chip", of course. But so does the AI chip. It is not a graphics chip, yet its support reports it as one, and llama.cpp takes it at its word ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f32)).
+
+So in an app that carries support for both chips, llama.cpp's default would have put some of the model on the AI chip and the rest on the graphics chip.
 
 I should say how I know. I know it from reading llama.cpp's code, with the lines noted in the record. I did not watch a model split across the two on the phone.
 
 ## The search that finds chips by itself
 
-The second thing I found is about how llama.cpp discovers backends at all.
+The second thing I found is about how llama.cpp gets its chip support in the first place.
 
-Left alone, it searches. When it starts up and no backend has been loaded, it looks in the folder the program runs from and the folder it is working in for chip support files, and it also loads any file named by a setting called `GGML_BACKEND_PATH`. That setting is not part of the app: it is made on the system the app runs on, so a file can be added this way without the app's own code asking for it.
+Left alone, it searches. When it starts and has no chip support yet, it looks in a couple of folders for support files. It also reads a setting on the computer or phone it runs on, outside the app, and loads whatever file that setting points to. So a file can end up in use without the app ever asking for it, and the app is no longer the one deciding which chips there are.
 
-An early version of Llama Bro started llama.cpp before it had loaded the main chip's support itself. So the search always ran. In a test on my computer, not the phone, with that setting pointing at a file, the SDK found two main chips instead of one. The test failed until I changed the order ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f35)).
+An early version of Llama Bro started llama.cpp before giving it the main processor's support. So the search always ran. In a test on my computer, not the phone, I pointed that setting at a support file, and Llama Bro then saw two main processors instead of one. The test failed until I changed the order ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f35)).
 
-The fix was to load the main chip's support first. Once one backend is loaded, the search does not run, and the only backends the SDK has are the ones its own list names.
+The fix was to give llama.cpp the main processor's support first. Once it has any support, the search does not run, and the only chips Llama Bro can see are the ones on its own list.
 
-There was one more trap. Four of llama.cpp's command options run the search every time, whatever is already loaded. One of them is `--device`, the very option you would reach for to name a chip. Llama Bro's setup used none of the four, but using `--device` would have brought the search back.
+There was one more trap. llama.cpp has four switches, options you can turn on when starting it, that run the search every time, whatever support is already there. One of them is the very switch you would reach for to name a chip. Llama Bro used none of the four, but turning on that one would have brought the search back.
 
-## What the SDK does instead
+## What Llama Bro does instead
 
-Llama Bro does not pass `--device`. It writes the list of chips into the model's settings directly, by name, and always writes one. Left empty, the settings mean the main chip only, never "everything that says it is a graphics chip" ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d24)).
+Llama Bro does not use that switch. When it starts a model, it hands llama.cpp a list of the chips to use, written out by name, and it always puts exactly one chip on that list. An empty list means the main processor only, never "every chip that calls itself a graphics chip" ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d24)).
 
-An app does not have to know any of this. Its developer adds the support package for a chip to the app, and the SDK finds it. By default it tries the AI chip first, then the graphics chip, then the main chip, and moves down the list if one fails to load. After loading, the app can ask where the model went and why the others were skipped.
+An app that builds in the kit does not have to know any of this. Its developer adds the support for a chip to the app, and the kit finds it. By default it tries the AI chip first, then the graphics chip, then the main processor, and moves down the list if a chip will not start the model. Once the model is running, the app can ask which chip it is on and why the others were skipped.
 
 ```sketch
 kind: flow
-alt: The SDK tries the AI chip first, then the graphics chip, then the main chip, and loads the model on the first that works.
+alt: Llama Bro tries the AI chip first, then the graphics chip, then the main chip, and starts the model on the first that works.
 caption: The default order. One model, one chip.
 steps:
   - { label: The AI chip, note: tried first, tone: warm }
@@ -77,24 +80,25 @@ steps:
   - { label: The main chip }
 ```
 
-The same care covers the part of some models that reads pictures and sound. Left alone, llama.cpp puts it on the first graphics chip, which with both backends could be a different chip from the model's. The SDK puts it on the model's chip.
+The same care covers an extra part that some models have, which looks at pictures before the model answers. Left alone, llama.cpp puts that part on the first graphics chip it finds, which with support for both chips could be a different chip from the model's. Llama Bro puts it on the same chip as the model.
 
 ## Did it work?
 
-On a OnePlus 13, with both backends in one test app and a model called Qwen3.5 4B, the default choice picked the AI chip. The model loaded in 5.8 seconds, and a short reply (16 pieces of words) was, letter for letter, the same as the one I had got earlier by starting the model myself on the same phone, outside the app ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f65)). With the graphics chip asked for by name, it ran there instead, and with the main chip asked for, there.
+I tried it on a OnePlus 13 phone, with support for both chips in one test app, and Qwen3.5 4B, one of the AI models you can download and run on a phone. Left to its default, Llama Bro picked the AI chip. The model was ready in 5.8 seconds. I then asked for a short reply, 16 pieces of words long (a model writes in small pieces, roughly a word or part of one). It was, letter for letter, the same as the reply I had got earlier by running the model myself on the same phone, outside the app ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f65)). When I asked for the graphics chip by name, the model ran there instead, and when I asked for the main processor, it ran there.
 
-That is one phone and one model. It shows the naming works. It does not show that each chip gives correct answers, and the graphics chip's trouble above is the reminder that it need not.
+That is one phone and one model. It shows that naming the chip works. It does not show that each chip gives correct answers, and the graphics chip's trouble above is the reminder that it need not.
 
 ## What it does not fix
 
-Naming the chip does not make it work. On a chip I have not tested, a backend that gives wrong answers, rather than failing to load, is not caught by that move down the list, because the SDK only moves on when a chip fails to load. [The SDK's guide](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/sdk/README.md#faster-chips) says this, and says to test your target phones or name the main chip for the ones you have not tested.
+Naming the chip does not make it work. Llama Bro only moves down its list when a chip refuses to start the model. On a phone I have not tested, a chip that starts fine and then gives wrong answers would not be caught. [The kit's guide](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/sdk/README.md#faster-chips) says this, and tells developers to test on the phones they target, or to name the main processor on the ones they have not tested.
 
-I also did not build the check I had planned, one that skips a chip too small to hold the model. No chip reports a memory figure I could trust.
+I also did not build a check I had planned, one that would skip a chip without enough memory to hold the model. None of the chips tells the app how much memory it has in a way I could trust.
 
 ## The details, for engineers
 
 The story above is complete without this section.
 
+- **Names used above.** "The kit" is the Llama Bro SDK, a Kotlin library; the app is its demo, comparable to LM Studio for a phone. A chip's "support" is a llama.cpp backend, shipped as a backend artifact. The graphics chip is the Adreno, reached through the OpenCL backend; the AI chip is reached through the Hexagon backend. The setting outside the app is the environment variable `GGML_BACKEND_PATH`, and the switch for naming a chip is `--device`. The extra part is the model's image encoder (`mmproj_use_gpu`, `mmproj_device`).
 - **The default.** `llama_model_load` adds every device of type `GGML_BACKEND_DEVICE_TYPE_GPU` when no devices are given, deduplicated by `device_id`, and integrated GPUs from one backend only. The Hexagon backend (devices `HTP0` and on) and the OpenCL backend both report that type.
 - **The scan.** `llama_backend_init()` calls `ggml_backend_load_all()` when no backend is registered. It looks in the executable's directory and the current directory for `libggml-<name>*.so`, and loads the library named by `GGML_BACKEND_PATH`. The host test `backend_path_env_ignored` was red with two CPU devices before the fix and is green after it.
 - **The four handlers.** In `common/arg.cpp`, `--device`, `--override-tensor`, `--rpc` and `--list-devices` all run the scan every time. The SDK does not map any config key to them, and sets `common_params.devices` itself from `ggml_backend_dev_by_name`.

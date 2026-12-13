@@ -1,7 +1,8 @@
 ---
 title: Why every new message made the phone listen to the last voice note again
-description: In Llama Bro, every message typed after a voice note took longer to answer than it should, because the phone went back over the last voice note each time. Why it did that, the small fix, and what it saved.
+description: In Llama Bro, every message typed after a voice note took longer to answer than it should, because the phone went back over the last voice note each time. Why it did that, the change to one rule that stopped it, and the time it saved.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: breakdown
 tags: [voice, llama.cpp, memory]
 sources:
@@ -14,11 +15,11 @@ derived:
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. You can chat with one by typing, and you can also give it voice notes: you record a clip, and the model listens to it and answers.
+[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet: an app, and a kit other apps can use. You can chat with a model by typing, and you can also give it voice notes: you record a clip, and the model listens to it and answers.
 
-Here is what went wrong. In a chat that already held a few voice notes, every new message you typed made the phone go back and listen to the last voice note again, even though nothing about it had changed. The wait before the answer began was longer than it needed to be. On the phone, with three voice notes of 30 s each in the chat, I typed a fourth message and the first word of the answer appeared after 790 to 824 ms. A chat with no voice notes started answering after 113 to 176 ms.
+Here is what went wrong. In a chat that already held a few voice notes, every new message you typed made the phone go back and listen to the last voice note again, even though nothing about it had changed. So you waited longer than you needed to before the answer began. On the phone, with three voice notes of 30 seconds each in the chat, I typed a fourth message and the first word of the answer appeared after 790 to 824 ms (milliseconds, thousandths of a second). In a chat with no voice notes, the answer started after 113 to 176 ms.
 
-About 550 ms of that gap was this repeat work ([my measurements](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f152)). This post is about why it happened, and the small change that stopped it.
+About 550 ms of that gap was this repeat listening ([my measurements](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f152)). This post is about why it happened, and the small change that stopped it.
 
 ## The short version
 
@@ -30,15 +31,15 @@ About 550 ms of that gap was this repeat work ([my measurements](https://github.
 
 ## What the model does with a chat
 
-When you send a message, the model is not given only the new message. It is given the whole chat so far, with the new message added at the end. It has to read all of it before it can start to answer. For a voice note, "reading" means listening: the sound is turned into the same kind of small pieces that words are turned into. A model works in those pieces, called tokens, each roughly a word or part of one. A 30 s voice note comes to 383 of them.
+When you send a message, the model is not given only the new message. It is given the whole chat so far, with the new message added at the end. It has to read all of it before it can start to answer. A model reads in small pieces, each roughly a word or part of one (engineers call them tokens). For a voice note, "reading" means listening: the sound is turned into the same kind of pieces. A 30 second voice note comes to 383 of them.
 
-Reading a long chat from the top every turn would be slow, and slower with each message. So the program that does the work of running the model keeps what it read last time. That program is llama.cpp, which is free and open source, and Llama Bro is built on it. This is called a cache. If the chat so far is the same as before, it skips straight to the new message.
+Reading a long chat from the top every time would be slow, and slower with each message. So the program that does the work of running the model keeps what it read last time. That program is llama.cpp, which is free and open source, and Llama Bro is built on it. If the chat so far is the same as before, it reuses the saved copy and skips straight to the new message.
 
 That is the idea. In my test it did not work on one family of models.
 
 ## What I saw
 
-I used LFM3-Omni-2B, a small model that can listen and speak. It is made by a company called Liquid AI. The chat held three voice notes. Then I typed a fourth message, with no sound in it.
+I used LFM3-Omni-2B, one of the AI models you can download and run on a phone. It is small (the "2B" means it is made of about two billion numbers), it can listen and speak, and it is made by a company called Liquid AI. It ran on the phone's AI chip, the part of the phone built for this kind of work. The chat held three voice notes. Then I typed a fourth message, with no sound in it.
 
 The chat was 1,532 pieces long. Of those, 1,007 were reused from the saved copy and 525 were read again. The 525 started at the last voice note: the clip and everything after it. The model listened to the clip a second time, which took 245 ms on its own, and then read the rest.
 
@@ -52,29 +53,29 @@ parts:
   - { label: Read again, value: 525, tone: warm }
 ```
 
-A repeat of 525 pieces is not a disaster by itself. But it happened on every message, it grew with the length of the voice note, and my other test made it look worse. On a Mac, in a chat of short typed messages, the saved copy was thrown away right back to the start, so the model re-read the whole chat on every one of 12 turns, on the same model. Only 1 piece was reused each time.
+Reading 525 pieces again is not a disaster by itself. But it happened on every message, it grew with the length of the voice note, and my other test made it look worse. I also ran the same model on a Mac computer, in a chat of short typed messages. There the saved copy was thrown away right back to the start, so the model re-read the whole chat on every one of 12 turns. Only 1 piece was reused each time.
 
 ## Was it something about voice notes?
 
-It was not only about sound. A long typed message behaved the same way: the model read the last message again on the next turn. Voice notes just made the repeat big, because one 30 s clip is hundreds of pieces.
+It was not only about sound. A long typed message behaved the same way: the model read the last message again on the next turn. Voice notes just made the repeat big, because one 30 second clip is hundreds of pieces.
 
 ## Why the saved copy was thrown away
 
-The models in this family are built in an unusual way. Most chat models, each time they write a word, can look back at the whole conversation. A model is built as a stack of stages, called layers, that each work on what has been read. This family mixes several kinds of layers. Some look back at everything. Some only look at the most recent 256 pieces. And some keep a running summary instead of the full text.
+The models in this family are built in an unusual way. A model is built as a stack of parts, one after another, that each work on what has been read. In most chat models, every part can look at the whole conversation so far. This family mixes three kinds of part. Some look at the whole conversation. Some only look at the last 256 pieces of it, and forget anything older. And some do not keep the words at all, only a running summary that is updated as each piece is read.
 
-That mix matters because of a rule about saved copies. Besides the copy from the last turn, the program keeps a few older ones, made at points along the way, to fall back on. Before it reuses any of them, it checks it. For a model whose layers look back at everything, the copy only has to end before the new message. For a model with layers that look at only the most recent 256 pieces, the rule asks for more: the copy must reach back far enough, close to those 256 pieces, before the point where the new reading starts.
+That mix matters because of a rule about saved copies. Besides the copy from the last turn, the program keeps a few older copies, made at points along the way, to fall back on. Before it reuses any of them, it checks it. For an ordinary model, the check is simple: the copy must stop before the new part of the chat begins. For a model with parts that only look at the last 256 pieces, the check is stricter: the copy must still hold roughly those last 256 pieces before the new part, because those parts of the model need them to carry on.
 
-On this family, the rule measured the saved copy's position in a way that always put it at the very end of what had been read, never before it. So the check always said no. The copy was rejected, and the program fell back to one of the older copies, the newest made at least 255 pieces back. After a long message, that older copy ends at or just inside the start of the last message. So the last message was read again.
+To run that stricter check, the rule asks the saved copy where its oldest kept piece is. On this family, the answer came from the running summary. A summary keeps no old pieces, so it always answers "at the very end of what was read". By that answer the copy held nothing from the last 256 pieces, so the check always said no. The newest copy was rejected, and the program fell back to an older one, made further back in the chat. After a long message, that older copy stops at, or just inside, the start of the last message. So the last message was read again.
 
 The rejected copy was actually fine. It was an exact record of where the model had got to. Nothing needed throwing away.
 
 ## The fix
 
-The fix is a small change to how llama.cpp makes that decision. I made it a patch in Llama Bro, meaning a change I carry on top of llama.cpp's own code. The stricter rule now applies only where the program can trim a saved copy back to an earlier point. This family's running summary cannot be trimmed, so for it a copy is accepted if it ends before the first new piece to read. That is the rule llama.cpp already uses for models with no window at all.
+The fix is a small change to how llama.cpp makes that decision. I made it a patch in Llama Bro: a small change I make to llama.cpp's own code, on top of the original. The stricter check now applies only to models whose saved copy can be wound back to an earlier point in the chat. This family's running summary cannot be wound back, so for it a copy is accepted if it stops before the new part of the chat. That is the same simple check llama.cpp already uses for ordinary models.
 
-With the change, the model reuses its saved copy from the previous turn, or at worst the previous chat up to 4 pieces from its end.
+With the change, the model reuses its saved copy from the previous turn, or at worst a copy that stops 4 pieces short of the end of the chat as it was sent last time.
 
-On a Mac's main processor (not the phone), in a chat of voice notes, the fourth message reused 1,206 of 1,237 pieces and read 31. The time LFM3-Omni-2B spent reading the chat fell from 1,815 ms to 149 ms.
+I tried it first on a Mac's main processor, its general-purpose chip, not on the phone. In a chat of voice notes, the fourth message reused 1,206 of 1,237 pieces and read 31. The time LFM3-Omni-2B spent reading the chat fell from 1,815 ms to 149 ms.
 
 Then I ran it on the phone. The fourth typed message after three voice notes now reused 1,508 of 1,532 pieces, up from 1,007. It read 24, not 525, and it did not listen to the last clip again. The time spent reading fell from 552 ms to 115 ms, and the first word came after 522 ms instead of 824 ms ([the full record](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f153)).
 
@@ -92,23 +93,23 @@ The order matters here. I found the cause and tested the fix on the Mac first. T
 
 ## Do the answers change?
 
-A saved copy that is reused wrongly can quietly change what a model says, so I checked. On a Mac's graphics chip, over 10 turns, the answers were word for word the same with the fix as when the model re-read everything, on two models in this family. A tiny test model, on the Mac's main processor over 8 turns, picked its likeliest next words with almost exactly the same confidence either way.
+A saved copy that is reused wrongly can quietly change what a model says, so I checked. On a Mac's graphics chip, over 10 turns, the answers were word for word the same with the fix as when the model re-read everything, on two models in this family. A model chooses each next word by giving every possible word a score and taking the best. A tiny test model, on the Mac's main processor over 8 turns, gave its top choices almost exactly the same scores either way.
 
-There is one caveat. On the main processor, reusing a copy that includes the model's own earlier answer can flip a word when two choices are nearly tied. Original llama.cpp does the same, and so does another model family I tried. With the earlier answers held fixed, the output matched a run with no saving at all.
+There is one caveat. Sometimes two words score almost the same. On the main processor, reusing a copy that includes the model's own earlier answer can then tip the choice to the other word. Original llama.cpp does the same, and so does another model family I tried. With the earlier answers held fixed, the output matched a run with no saving at all.
 
 ## What it costs
 
-Keeping the saved copies costs memory. Before, falling back to an older copy erased the newer ones, so in my test only 5 were kept. With the change, up to 8 are kept for each chat. On LFM3-Omni-2B each is about 2.8 MiB, so the total went from 10.9 MiB to 22.4 MiB: about 11 MiB more. A MiB is a little over a megabyte.
+Keeping the saved copies costs memory. Before, falling back to an older copy erased the newer ones, so in my test only 5 were kept. With the change, up to 8 are kept for each chat. On LFM3-Omni-2B each is about 2.8 MiB, so the total went from 10.9 MiB to 22.4 MiB: about 11 MiB more. A MiB is a little over a megabyte. Phone memory is sold in gigabytes, and a gigabyte is about a thousand megabytes.
 
-There was a built-in alternative: a setting that keeps the whole window for every layer. It also removes the problem, but it costs 32.5 MiB, nearly three times as much.
+There was a ready-made alternative in llama.cpp: a setting that makes the forgetful parts of the model keep the whole chat, not only the last 256 pieces. It also removes the problem, but it costs 32.5 MiB, nearly three times as much.
 
 ## What is still open
 
-Most of what remains of the wait is not the model. Before the model hears a voice note, the recording is turned into plain text characters, packed into a message for the trip to the model and unpacked at the other end. That packing is now the largest remaining cost, about 200 to 310 ms. A change that sends the recording as it is would avoid it. I had chosen to look at the saved copy first and come back to that change afterwards, and these numbers make it worth more than I had measured ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d84)).
+Most of what remains of the wait is not the model. Inside Llama Bro, each request reaches the program that runs the model as a written message. Before the model hears a voice note, the recording is turned into plain text characters, packed into that message and unpacked at the other end. That packing is now the largest remaining cost, about 200 to 310 ms. A change that passes the recording across as it is would avoid it. I had chosen to look at the saved copy first and come back to that change afterwards, and these numbers make it worth more than I had measured ([the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d84)).
 
-I wrote up the problem and the same fix for the llama.cpp project, as a bug report and a proposed change (an issue and a pull request). They are drafted, not posted. Until llama.cpp changes the rule, I carry the patch.
+I wrote up the problem and the same fix for the people who look after llama.cpp, as a bug report and a proposed change to their code. They are drafted, not posted. Until llama.cpp changes the rule, I carry the patch.
 
-Other models were unaffected, because their saved copy was never rejected this way: two older LFM families (LFM2 and LFM2.5), Qwen3.5, Llama 3.2 and Gemma 3 reused the same amount and gave the same answers with and without the fix.
+Other models were unaffected, because their saved copy was never rejected this way: two older families from the same maker (LFM2 and LFM2.5), and Qwen3.5, Llama 3.2 and Gemma 3, models from other companies. They reused the same amount and gave the same answers with and without the fix.
 
 ## The details, for engineers
 

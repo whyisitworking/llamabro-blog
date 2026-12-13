@@ -1,4 +1,5 @@
 ---
+updatedDate: 2026-12-13
 sources:
   - docs/research/findings.md#f7
   - docs/research/findings.md#f8
@@ -20,29 +21,47 @@ asides: ["3.5", "13"]
 
 ## How to read this report
 
-This phone has three chips that can run an AI model. The NPU is the one built for AI, and the CPU is the general-purpose one. I ran one model, Qwen3.5 4B, on a OnePlus 13 through llama.cpp, the free, open-source program that does the work of running it. [Llama Bro](/projects/llama-bro/), my project for running open models on Android, is built on it.
+When you ask an AI on a phone a long question, there is a wait before the answer starts to appear. That wait is the phone reading your question. This report is about a setting that made that wait almost twice as long on the phone's AI chip, and a small change I made that won most of the time back.
 
-The model works in tokens, small pieces of words, roughly a word or part of one. It does two things with them. Reading is taking in your question, and writing is producing the answer. Both are counted in tokens a second, so a bigger number is faster. A long question is mostly reading, so reading speed decides how long you wait before the answer starts.
+I tested one phone, a OnePlus 13, and one AI model, Qwen3.5 4B, which is one of the AI models you can download and run on a phone. It ran on llama.cpp, the free, open-source program that does the work of running the model. My app, [Llama Bro](/projects/llama-bro/), and the kit other apps can use to do the same, are built on it.
 
-Drafting is a speed-up for writing: the model guesses a few words ahead and checks the guesses together. The patch was a small change I made to llama.cpp's code to win back the reading speed that drafting cost. I have since replaced it with a simpler change, as the last section says.
+A model reads and writes in small pieces of words, roughly a word or part of one. Speeds here are pieces a second, so a bigger number is faster.
 
-The table has two parts. The AI-chip rows are the original llama.cpp only, with drafting off and on, from my first session. The CPU rows compare the original with the patched build, from my second session, one row per round. The patched build has no AI-chip rows because I measured its reading speed there but not its writing speed, only the change in it. Its reading figures are in the text below.
+The setting is called drafting. It makes answers come out faster: the model guesses a few words ahead and checks the guesses all at once. The catch, as this report shows, is that it made the phone's AI chip slower at reading the question.
+
+The table on this page shows two of the phone's chips: its AI chip (labelled NPU) and its main processor (labelled CPU). The story below is complete without the table.
 
 ## What to look at
 
-**Drafting nearly halved reading on the AI chip.** With drafting off, the original llama.cpp read a 564-token question at 724 tokens a second. With drafting on, it read at 377. The cause, in my notes, is that the chip's fast way of reading only works when each step deals with one token, and drafting makes each step deal with four: the next token and three guesses after it.
+**Drafting nearly halved how fast the AI chip reads.** With drafting off, a question of 564 pieces was read at 724 pieces a second. With drafting on, it was read at 377. The AI chip has a fast way of reading, but it only works when the chip takes the question one piece at a time. Drafting makes it take four at a time: the next piece and three guesses after it. So with drafting on, the whole question was read the slow way.
 
-**The patch brought most of it back.** It read the first part of each question the fast way. With drafting on, the AI chip read 56%, 69% and 63% faster at 564, 2,368 and 9,883 tokens, in three rounds that ran the two builds by turns. For the shortest question the middle figures of the three rounds were 388 tokens a second for the original against 604 with the patch, or about 1.5 seconds of reading against about 0.9. For the longest they were 416 against 678, or about 24 seconds against about 15.
+**My change brought most of the speed back.** It had the AI chip read the first part of each question the fast way, one piece at a time, and only the rest the way drafting needs. With drafting on, reading got 56% to 69% faster. You would notice it as a shorter wait before the answer starts:
 
-**With drafting off, nothing changed.** The patch's reading speed on the AI chip stayed between 1.7% slower and 2.3% faster than the original's, which is within the normal run-to-run spread.
+- a short question of 564 pieces: about 1.5 seconds of reading before, about 0.9 seconds after;
+- a very long question of 9,883 pieces: about 24 seconds before, about 15 seconds after.
 
-**The CPU gained too, by more in one round than the other.** At 564 tokens the patched build read at 34.0 and 34.1 tokens a second in the two rounds, against the original's 27.7 and 24.4: 23% and 40% faster. At 2,368 tokens it read at 29.3 and 30.3 against 25.1 and 25.6: 17% and 18% faster. My notes sum these up as +38% and +18%, but the first of those does not match its own rounds, so read the rounds in the table.
+**With drafting off, the change made no difference.** The reading speed stayed the same, within the small amount it varies from one run to the next anyway.
 
-**The answers stayed as close as before.** For each token it picks, the model gives a score for how sure it is. Over 19 test questions, 16 got the same answer, token for token, with and without the patch, and in 95% of cases the score moved by 0.038 or less. Switching drafting on and off in the original llama.cpp, which makes it read a different way, moved the same score by 0.041 or less in 95% of cases, and also left 16 of the 19 answers the same.
+**The main processor read faster too**, by between 17% and 40% depending on the question and the round.
+
+**The answers changed no more than before.** I asked the original and the changed program the same 19 test questions. 16 of the 19 answers came out word for word the same. Simply switching drafting on and off in the original program also leaves 16 of the 19 the same. So my change altered the answers no more than the original program already does by itself.
 
 ## What not to conclude
 
-- This is one phone, one model and one build of llama.cpp. The speeds are not comparable with the [six-model report](/benchmarks/six-models-npu-gpu-cpu-oneplus-13/), which was measured through Llama Bro and timed once.
-- The phone slows down after about four minutes of steady work on the AI chip, so only figures from the same round are comparable with each other. The two sessions here are separate: compare the AI-chip rows with each other and the CPU rows with each other, not across.
-- The patch's writing speed on the AI chip is not in the table because it was not measured. I measured only the change, which was between a 2.6% loss and an 8.0% gain.
-- I no longer ship this patch. I replaced it with a one-line change to the check that decides when the AI chip may use its fast way of reading. That change measured as fast, and its answers drifted less from the original's. The figures above show the problem the patch was written for, not what Llama Bro ships now.
+- This is one phone and one model. The speeds are not comparable with those in the [six-model report](/benchmarks/six-models-npu-gpu-cpu-oneplus-13/), which was measured a different way.
+- The phone heats up and slows itself down after about four minutes of steady work on its AI chip. So I always ran the original and the changed program one right after the other, and only figures taken together should be compared.
+- I no longer ship this change. A simpler one-line change took its place: it was as fast, and its answers moved even less from the original's. The figures above show the problem, not what Llama Bro ships now.
+
+## The details, for engineers
+
+The story above is complete without this section.
+
+- **Build and setup.** One version of llama.cpp, Qwen3.5 4B, OnePlus 13, prompts of 564, 2,368 and 9,883 tokens. Drafting is MTP. "My change" is a Llama Bro patch to llama.cpp that splits each prompt so the first part goes through the NPU's fast single-token path and only the rest through the multi-token path drafting needs (each step carries the next token plus three draft tokens).
+- **AI-chip (NPU) rows.** These are the original llama.cpp only, drafting off and on. The patched build has no NPU rows because its reading speed was measured but its writing speed was not. Its NPU reading figures, over three rounds with the two builds run alternately on the same three prompts, drafting on: 56%, 69% and 63% faster than the original for the 564-, 2,368- and 9,883-token prompts. Middle results: 388 against 604 tokens a second for the shortest prompt, 416 against 678 for the longest.
+- **Drafting off.** The patched build's NPU reading speed stayed between 1.7% slower and 2.3% faster than the original's, which is within run-to-run noise.
+- **NPU writing speed with the patch.** Not measured directly; only its change against the original: from 2.6% slower to 8.0% faster.
+- **Main-processor (CPU) rows.** Two rounds, drafting on, original against patched. 564 tokens: 34.0 and 34.1 tokens a second patched, against 27.7 and 24.4 original (23% and 40% faster). 2,368 tokens: 29.3 and 30.3 against 25.1 and 25.6 (17% and 18%). The lab notes give one overall figure per prompt, 38% and 18%, but the 38% does not match its own two rounds, so use the per-round figures in the table.
+- **Sessions.** The NPU rows and the CPU rows come from two separate testing sessions; compare NPU rows with each other and CPU rows with each other, not across. Thermal throttling starts after about four minutes of sustained NPU load.
+- **Answer drift.** 19 test prompts; 16 of 19 outputs identical with and without the patch. On the per-token probabilities the model gives its chosen tokens, the 95th-percentile change was 0.038 or less with the patch. The unpatched llama.cpp moves the same values by up to 0.041 at the 95th percentile just from toggling drafting, because that switches the prompt onto the slow path; that toggle also left 16 of 19 outputs identical.
+- **Six-model report.** Measured inside Llama Bro, each figure timed once, not over several rounds.
+- **Replacement.** The patch was replaced by a one-line change to the condition in llama.cpp that decides when the NPU may use its fast reading path. It measured as fast, with smaller drift from the original.

@@ -1,7 +1,8 @@
 ---
 title: A small AI model on a phone should be given a few jobs to choose from, not many
-description: Other people's papers say small AI models pick the right job less often as the list gets longer, and that a shorter list saves time and power. I have not tested that on a phone. Here is why Llama Bro gives a model only a few jobs at a time anyway.
+description: An app can let an AI model ask it to do jobs, such as looking up the weather. Other people's papers say small AI models pick the right job less often as the list of jobs gets longer, and that a shorter list saves time and power. I have not tested that on a phone. Here is why Llama Bro gives a model only a few jobs at a time anyway.
 pubDate: 2026-12-06
+updatedDate: 2026-12-13
 type: opinion
 tags: [tools, llama.cpp, methodology]
 sources:
@@ -13,45 +14,49 @@ derived: []
 asides: []
 ---
 
-[Llama Bro](/projects/llama-bro/) is my project for running AI models on an Android phone itself, with nothing sent over the internet. An app built on it can give the model jobs it may ask for, such as looking up the weather. These are called tools. The model asks, the app does the job and hands back the result, and the model writes its answer.
+[Llama Bro](/projects/llama-bro/) is my app and the kit other apps can use to run AI models on an Android phone itself, with nothing sent over the internet. An app built on it can give the model a list of jobs it may ask the app to do, such as looking up the weather. These jobs are called tools. The model asks for one, the app does the job and hands back the result, and the model writes its answer.
 
-My claim is that a phone app should give a small model few tools, each described well, and should choose them before the conversation starts. The more the app offers, the worse a small model chooses. That part rests on other people's published tests, not on mine: I have not tested it on a phone.
+My claim is that a phone app should offer a small model only a few tools, each described well, and should choose them before the conversation starts. The more tools an app offers, the more often a small model picks the wrong one. That part rests on other people's published tests, not on mine: I have not tested it on a phone.
 
 ## What the papers say
 
 This section is other people's work. I read the papers; I did not run their tests again.
 
-- One paper tested models running on small devices. Giving the model fewer tools, chosen to fit the question, made it pick better and cut its run time by up to 70% and its power use by up to 40%.
-- Several tests report that accuracy falls as the number of tools grows, and that it falls most for small models. In one of them, every model got worse somewhere between fewer than 10 tools and 20 tools, and the small ones got worse most.
-- One recent paper argues the cause is not the count itself but the length of the text the tools add. Every tool is written out in the model's instructions, so a long list is a long text to read. If that is right, a short list with long descriptions might be no better than a long list. That last step is my reading, not the paper's.
+- One paper tested models running on small devices. Instead of offering the model every tool, it offered only a few that fit the question. The model picked the right tool more often, took up to 70% less time and used up to 40% less power.
+- Several tests report that models pick the right tool less often as the list of tools grows, and that small models suffer most. One of them started with fewer than 10 tools and went up to 20. Every model got worse along the way, and the small ones got worse most.
+- One recent paper argues the cause is not how many tools there are but how much text they add. Every tool is written out, in words, in the instructions the model reads before it answers. A long list means a lot to read. If that is right, I think it follows that a few tools with very long descriptions might be no better than many tools. That conclusion is my reading, not the paper's.
 
-What the model chooses by is the tool's description. A developer guide asks for each tool to be described, and one of the papers found that a description's length and quality matter. Another test, with 158 tools, found that long descriptions across that many tools hurt.
+The model picks a tool by reading its description: text written by the app's developer, saying what the tool does. A developer guide asks for every tool to have one. One of the papers found that how long and how good a description is makes a difference. Another test, with 158 tools, found that long descriptions on that many tools hurt the choice rather than helped it.
 
 ## What I found in the code
 
-My own work gives a reason to settle the list early. None of it is a test of tool choice.
+My own work gives a reason to settle the list early. None of it is a test of how well a model picks tools.
 
-Llama Bro is built on llama.cpp, a free, open-source program that does the work of running the model. I read how it passes tools to the model. It hands over the tool's name, its description and what information the tool takes. Anything else the app attaches to a tool never reaches the model. For Qwen3.5, a family of small models, the tools are written at the very start of the model's instructions, before anything else.
+Llama Bro is built on llama.cpp, a free, open-source program that does the work of running the model. I read how it hands the tools to the model. For each tool it passes on three things: the name, the description, and what information the tool needs to do its job (for a weather tool, that might be the name of a town). Anything else the app writes about a tool, such as a note on what its result will look like, is dropped and never reaches the model.
 
-That placement has a cost. The program keeps what the model has already read of a chat, so the next message only needs the new part read. That only works if the start has not changed. Change the tools in the middle of a chat and the start changes, so the phone reads the whole chat again from the beginning.
+Take Qwen3.5, one of the families of AI models you can download and run on a phone. For Qwen3.5, the list of tools goes at the very start of the text the model reads, before the instructions and before the chat.
 
-I have not timed a tool swap. I have timed that same re-read in another test, on my phone's AI chip: a chat of 3,074 pieces of words (a few pages) [took 3.5 seconds to read again from the beginning](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f135). A longer chat costs more.
+That placement has a cost. Before it answers, the model reads the whole chat, word by word, from the beginning, and reading takes time. To save that time, llama.cpp remembers how far the model has already read. When you send a new message, only the new part has to be read. But what the model makes of each word depends on every word before it, so the remembered reading is only good while the beginning stays the same. Change the tools in the middle of a chat and the beginning changes, so the phone has to read the whole chat again from the first word.
 
-So fewer tools help the model choose, and changing them mid-chat makes the phone re-read the chat. The way to have both is to pick a small set when each conversation starts, and keep it.
+I have not timed a change of tools. I have timed that same re-reading in another test. It ran on my phone's AI chip, the part of the phone built for running AI models, separate from its main processor. The chat was 3,074 pieces of words long, a few pages of text (a model reads in small pieces, each roughly a word or part of a word). It [took 3.5 seconds to read again from the beginning](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/research/findings.md#f135), and a longer chat takes longer.
+
+So offering fewer tools helps the model choose, and changing them in the middle of a chat makes the phone re-read the whole chat. The way to have both is to pick a small set of tools when each conversation starts, and keep it until the conversation ends.
 
 ## What Llama Bro does
 
-That is what [the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d61) says: tools are registered for one conversation at a time, not swapped during it. A tool must have a description, because that is what the model chooses by. A description for each piece of information the tool takes is optional, because a clear name often says it already, and every description is more text the phone has to read before it can answer.
+That is what [the decision](https://github.com/whyisitworking/llama-bro/blob/9af22fd35c634919367ec53ea005b30dff137c96/docs/decisions.md#d61) says. An app sets its tools for one conversation at a time, and does not swap them during it. Every tool must have a description, because that is what the model chooses by.
 
-It also means the result of a tool has no description the model sees. What a result means has to go in the tool's own description.
+Each piece of information a tool needs, such as the town for the weather tool, can have a description of its own too, but it does not have to. A clear name, such as "town", often says enough already, and every description is more text the phone has to read before it can answer.
+
+Because llama.cpp drops anything else the app writes about a tool, the model is never told what a tool's result will look like. If that matters, it has to go in the tool's own description.
 
 ## The strongest objection
 
 An app with twenty useful tools would be a better app than one with five. If I tell developers to offer few, I am telling them to build less.
 
-I think that is partly right. The papers do not say tools are bad. They say a small model chooses worse as the list grows, and the one paper that tested a shorter list found it helped. That is about how many are offered at once, not how many exist. An app can have twenty tools and show the model the four that fit this conversation. That is more work for the app, and it means someone has to decide which four. I would still rather do that than hand a small model all twenty and hope.
+I think that is partly right. The papers do not say tools are bad. They say a small model chooses worse as the list grows, and the one paper that tested a shorter list found it helped. That is about how many tools are offered at once, not how many exist. An app can have twenty tools and show the model the four that fit this conversation. That is more work for the app, and it means someone has to decide which four. I would still rather do that than hand a small model all twenty and hope.
 
-The other weak spot is mine. The papers used other models and other devices, and one of them blames the length of the text rather than the count. I have not run a test on my phone with five tools against twenty. Until I do, this is a design choice built on other people's measurements, plus my reading of the code and one timing that says re-reading a chat is not free.
+The other weak spot is mine. The papers used other models and other devices, and one of them blames the amount of text rather than the number of tools. I have not run a test on my phone with five tools against twenty. Until I do, this is a design choice built on other people's measurements, plus my reading of the code and one timing that says re-reading a chat is not free.
 
 ## The details, for engineers
 
