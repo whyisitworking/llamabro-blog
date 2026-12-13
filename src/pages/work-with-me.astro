@@ -40,8 +40,13 @@ const contact = site.email ? `mailto:${site.email}` : site.links.linkedin || sit
 		contact && (
 			<div class="btn-row">
 				<a class="btn primary" href={contact}>
-					Get in touch
+					{site.email ? 'Email me' : 'Get in touch'}
 				</a>
+				{site.email && (
+					<a class="address" href={contact}>
+						{site.email}
+					</a>
+				)}
 			</div>
 		)
 	}
@@ -62,5 +67,11 @@ const contact = site.email ? `mailto:${site.email}` : site.links.linkedin || sit
 	.more {
 		margin-top: 1.5rem;
 		color: var(--muted);
+	}
+	.btn-row {
+		align-items: center;
+	}
+	.address {
+		overflow-wrap: anywhere;
 	}
 </style>

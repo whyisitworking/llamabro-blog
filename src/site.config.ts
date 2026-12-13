@@ -19,7 +19,7 @@ export const site = {
 		'Benchmarks, technical breakdowns and opinions on running LLMs locally on mobile devices, from the developer of Llama Bro.',
 
 	/** Leave any of these empty ('') to hide it. */
-	email: '',
+	email: 'chakraborty.shuhel@gmail.com',
 	links: {
 		github: 'https://github.com/whyisitworking',
 		x: '',
