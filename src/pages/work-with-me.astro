@@ -18,6 +18,20 @@ const contact = site.email ? `mailto:${site.email}` : site.links.linkedin || sit
 		I build Android apps for a living, and I built Llama Bro, LM Studio for your phone: llama.cpp running inside an ordinary
 		Android app, on the phone's NPU, GPU or CPU. If your team is putting a language model on a device, get in touch.
 	</p>
+	{
+		contact && (
+			<div class="btn-row top">
+				<a class="btn primary" href={contact}>
+					{site.email ? 'Email me' : 'Get in touch'}
+				</a>
+				{site.email && (
+					<a class="address" href={contact}>
+						{site.email}
+					</a>
+				)}
+			</div>
+		)
+	}
 	{site.hire.available && <p class="notice">{site.hire.availability}</p>}
 
 	<div class="section-head"><h2>What I have done, in the open</h2></div>
