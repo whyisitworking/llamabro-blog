@@ -34,7 +34,7 @@
     "@fontsource/architects-daughter": "^5.3.1",
     "@fontsource/figtree": "^5.3.1",
     "@fontsource/source-serif-4": "^5.3.2",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   },
   "description": "A blog-first personal site for an on-device LLM engineer: posts, benchmark reports and app pages. Built with Astro."
 }
